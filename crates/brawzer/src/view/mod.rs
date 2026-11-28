@@ -25,6 +25,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     // La fenêtre prend la teinte du site ouvert (la page d'accueil des réglages garde la teinte d'accent).
     let tint = match app.current() {
+        _ if crate::app::is_private_window() => iced::Color::from_rgb8(0x5e, 0x5c, 0xe6),
         Some(tab) if app.settings.appearance.site_tint_line && !tab.is_settings() => site_tint(&tab.host()),
         _ => theme::pal().accent,
     };

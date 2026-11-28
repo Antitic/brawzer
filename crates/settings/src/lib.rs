@@ -588,7 +588,7 @@ mod tests {
     fn roundtrip() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sub/settings.toml");
-        let mut s = Settings::default();
+        let mut s = Settings { schema: Settings::SCHEMA, ..Settings::default() };
         s.appearance.layout = Layout::Top;
         s.appearance.theme = Theme::Dark;
         s.dns.provider = DnsProvider::DnsforgeHard;
@@ -602,7 +602,7 @@ mod tests {
     #[test]
     fn missing_file_gives_defaults() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(Settings::load(&dir.path().join("nope.toml")).unwrap(), Settings::default());
+        assert_eq!(Settings::load(&dir.path().join("nope.toml")).unwrap(), Settings { schema: Settings::SCHEMA, ..Settings::default() });
     }
 
     #[test]

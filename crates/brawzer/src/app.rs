@@ -1451,7 +1451,7 @@ impl App {
             }
             Action::FocusAddress => {
                 self.address = Some(self.current().map(|t| t.url.clone()).unwrap_or_default());
-                return operation::focus(ADDRESS_ID);
+                return operation::focus(ADDRESS_ID).chain(operation::select_all(ADDRESS_ID));
             }
             Action::Reload => return Task::done(Message::Reload),
             Action::Back => return Task::done(Message::Back),
@@ -1553,7 +1553,7 @@ impl App {
             }
             Message::AddressFocus => {
                 self.address = Some(self.current().map(|t| t.url.clone()).unwrap_or_default());
-                return operation::focus(ADDRESS_ID);
+                return operation::focus(ADDRESS_ID).chain(operation::select_all(ADDRESS_ID));
             }
             Message::AddressInput(text) => self.address = Some(text),
             Message::AddressSubmit => {
