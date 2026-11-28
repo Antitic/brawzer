@@ -19,7 +19,7 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE"
 # Le moteur : bin/, lib/, libexec/ (processus WebContent, RequestServer…) et share/Lagom (ressources).
 cp -a "$PREFIX/bin" "$PREFIX/lib" "$PREFIX/libexec" "$PREFIX/share" "$STAGE/" 2>/dev/null || true
-rm -rf "$STAGE/include" "$STAGE/share/Lagom/cmake" "$STAGE/lib/cmake"
+rm -rf "$STAGE/include" "$STAGE/lib/cmake" "$STAGE"/share/Lagom/*.cmake "$STAGE/bin/js" "$STAGE/bin/wasm"
 
 test -f "$STAGE/lib/libbrawzer_bridge.so" || { echo "libbrawzer_bridge.so absent de $PREFIX/lib : lance scripts/build-ladybird.sh" >&2; exit 1; }
 install -Dm755 "$ROOT/target/release/brawzer" "$STAGE/bin/brawzer"

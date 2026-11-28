@@ -2,7 +2,7 @@
 
 ## 0.1 — à valider
 
-- [ ] Compiler le pont C++ contre Ladybird en CI et corriger ce qui doit l'être (`crates/engine/bridge`).
+- [x] Compiler le pont C++ contre Ladybird (fait, voir `scripts/build-ladybird.sh`).
 - [ ] Vérifier sur de vraies pages : rendu, défilement, saisie, nouvelles fenêtres, bouclier.
 - [ ] Vérifier les descriptions et adresses des serveurs dnsforge.de.
 

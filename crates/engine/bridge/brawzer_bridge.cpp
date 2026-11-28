@@ -70,6 +70,8 @@ public:
     {
         auto view = adopt_own(*new BrawzerWebView(id, size, is_private));
         view->initialize_tab(Web::HTML::VisibilityState::Visible);
+        // Les images doivent être lisibles depuis la mémoire pour être copiées vers Rust (la page doit exister).
+        view->set_presents_from_cpu_memory(true);
         return view;
     }
 
@@ -77,6 +79,7 @@ public:
     {
         auto view = adopt_own(*new BrawzerWebView(id, opener.viewport_size(), opener.is_private()));
         view->initialize_tab(Web::HTML::VisibilityState::Visible, traversable);
+        view->set_presents_from_cpu_memory(true);
         return view;
     }
 
@@ -93,9 +96,6 @@ private:
         : HeadlessWebView(theme(), size, is_private)
         , m_id(id)
     {
-        // Les images doivent être lisibles depuis la mémoire pour être copiées vers Rust.
-        set_presents_from_cpu_memory(true);
-
         on_ready_to_paint = [this] { send_frame(); };
 
         on_title_change = [this](Utf16String const& title) {

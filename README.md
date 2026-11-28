@@ -4,10 +4,9 @@ Navigateur web pour Linux, écrit en Rust, qui utilise le moteur de rendu
 [Ladybird](https://ladybird.org). Bloque les pubs (YouTube compris) et les trackers, force le
 mode sombre sur les sites qui n'en ont pas, et se met à jour, moteur compris, depuis ses réglages.
 
-> **État : première version, à tester.** L'interface, les réglages, le bouclier, la vie privée
-> et le système de mise à jour sont écrits et testés. Le pont C++ vers Ladybird est écrit mais
-> n'a **pas encore été compilé** : Ladybird demande un compilateur plus récent que celui de
-> l'environnement de développement. La CI de release est la première à le compiler (voir plus bas).
+> **État : première version.** Brawzer se compile avec le vrai moteur Ladybird et affiche de vraies pages
+> (testé sur une page locale). Les points qui restent à valider sont listés dans [ROADMAP.md](ROADMAP.md) :
+> sites externes, bouclier et mode sombre sur des sites réels, mise à jour depuis une release.
 
 ![Réglages (thème sombre)](design/screenshots/reglages-sombre.png)
 
@@ -75,11 +74,11 @@ Dépendances système : `libxkbcommon-dev`, `libwayland-dev`.
 
 1. Installer les prérequis de Ladybird :
    [ladybird/Documentation/BuildInstructionsLadybird.md](ladybird/Documentation/BuildInstructionsLadybird.md)
-   (clang 22 ou gcc 16, CMake 3.30+, nasm…). Qt n'est pas nécessaire.
-2. Compiler et installer le moteur avec le pont (plusieurs heures la première fois) :
+   (clang 19+ ou gcc 14+, CMake 3.30+, nasm…). Qt n'est pas nécessaire : Brawzer a sa propre interface.
+2. Compiler et installer le moteur avec le pont, **en utilisateur normal** (environ 1 h 40 sur 4 cœurs) :
 
 ```bash
-CC=clang CXX=clang++ scripts/build-ladybird.sh dist/ladybird
+CC=clang-20 CXX=clang++-20 scripts/build-ladybird.sh dist/ladybird
 ```
 
 3. Compiler Brawzer :

@@ -28,6 +28,5 @@ fn link_ladybird() {
     println!("cargo:rerun-if-changed={}", lib.join("libbrawzer_bridge.so").display());
     println!("cargo:rustc-link-search=native={}", lib.display());
     println!("cargo:rustc-link-lib=dylib=brawzer_bridge");
-    // Le binaire installé dans <préfixe>/bin trouve ses bibliothèques dans <préfixe>/lib.
-    println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/../lib");
+
 }
