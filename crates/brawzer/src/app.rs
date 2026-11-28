@@ -416,7 +416,6 @@ impl Edit {
             Edit::AntiFingerprinting(v) => ("fp".into(), *v),
             Edit::DnsEncrypted(v) => ("dns".into(), *v),
             Edit::PassAutofill(v) => ("autofill".into(), *v),
-            Edit::PassTotp(v) => ("totp".into(), *v),
             Edit::AutoCheckUpdates(v) => ("autoupdate".into(), *v),
             Edit::SiteShield(_, v) => ("site-shield".into(), *v),
             Edit::SiteDark(_, v) => ("site-dark".into(), *v),
