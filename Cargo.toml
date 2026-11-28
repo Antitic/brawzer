@@ -21,3 +21,12 @@ directories = "6"
 thiserror = "2"
 url = "2"
 log = "0.4"
+
+# Binaire le plus léger possible (taille avant vitesse brute : l'essentiel du travail est fait par Ladybird).
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
