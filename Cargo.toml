@@ -7,8 +7,6 @@ exclude = ["ladybird"]
 version = "0.1.0"
 edition = "2024"
 license = "BSD-2-Clause"
-repository = "https://github.com/Antitic/brawzer"
-rust-version = "1.88"
 
 [workspace.dependencies]
 brawzer-settings = { path = "crates/settings" }

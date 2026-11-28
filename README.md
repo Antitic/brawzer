@@ -71,10 +71,10 @@ Dépendances système : `libxkbcommon-dev`, `libwayland-dev`.
 1. Installer les prérequis de Ladybird :
    [ladybird/Documentation/BuildInstructionsLadybird.md](ladybird/Documentation/BuildInstructionsLadybird.md)
    (clang 22 ou gcc 16, CMake 3.30+, nasm…). Qt n'est pas nécessaire.
-2. Compiler et installer le moteur (une à plusieurs heures la première fois) :
+2. Compiler et installer le moteur avec le pont (plusieurs heures la première fois) :
 
 ```bash
-scripts/build-ladybird.sh dist/ladybird
+CC=clang CXX=clang++ scripts/build-ladybird.sh dist/ladybird
 ```
 
 3. Compiler Brawzer :

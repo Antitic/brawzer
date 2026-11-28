@@ -21,9 +21,7 @@ mkdir -p "$STAGE"
 cp -a "$PREFIX/bin" "$PREFIX/lib" "$PREFIX/libexec" "$PREFIX/share" "$STAGE/" 2>/dev/null || true
 rm -rf "$STAGE/include" "$STAGE/share/Lagom/cmake" "$STAGE/lib/cmake"
 
-BRIDGE="$(find "$ROOT/target/release/build" -name 'libbrawzer_bridge.so' -path '*/out/lib/*' | head -1)"
-[[ -n "$BRIDGE" ]] || { echo "libbrawzer_bridge.so introuvable : compile d'abord avec --features ladybird" >&2; exit 1; }
-install -Dm755 "$BRIDGE" "$STAGE/lib/libbrawzer_bridge.so"
+test -f "$STAGE/lib/libbrawzer_bridge.so" || { echo "libbrawzer_bridge.so absent de $PREFIX/lib : lance scripts/build-ladybird.sh" >&2; exit 1; }
 install -Dm755 "$ROOT/target/release/brawzer" "$STAGE/bin/brawzer"
 install -Dm644 "$ROOT/packaging/brawzer.desktop" "$STAGE/share/applications/brawzer.desktop"
 install -Dm644 "$ROOT/assets/fonts/OFL.txt" "$STAGE/share/doc/brawzer/fonts-OFL.txt"

@@ -65,8 +65,8 @@ extern "C" fn on_frame(user: *mut c_void, view: u64, bgra: *const u8, width: i32
     let src = unsafe { std::slice::from_raw_parts(bgra, stride * h) };
     let mut rgba = Vec::with_capacity(w * h * 4);
     for row in src.chunks_exact(stride) {
-        for px in row[..w * 4].chunks_exact(4) {
-            rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+        for [b, g, r, _] in row[..w * 4].as_chunks::<4>().0 {
+            rgba.extend_from_slice(&[*r, *g, *b, 255]);
         }
     }
     sink(user)(Event::Frame { view, frame: Frame { width: w as u32, height: h as u32, rgba: Arc::new(rgba) } });

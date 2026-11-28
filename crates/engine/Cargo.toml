@@ -9,12 +9,10 @@ build = "build.rs"
 
 [features]
 default = []
-# Lie le vrai moteur Ladybird. Nécessite LADYBIRD_PREFIX : le dossier d'installation de Ladybird
-# (bin/, lib/, libexec/, include/, share/Lagom).
-ladybird = ["dep:cmake"]
+# Lie le vrai moteur Ladybird. Nécessite LADYBIRD_PREFIX : le dossier où scripts/build-ladybird.sh
+# a installé Ladybird et le pont (bin/, lib/, libexec/, share/Lagom).
+ladybird = []
 
 [dependencies]
 log.workspace = true
 
-[build-dependencies]
-cmake = { version = "0.1", optional = true }
