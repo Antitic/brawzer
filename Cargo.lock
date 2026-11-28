@@ -805,7 +805,7 @@ dependencies = [
 
 [[package]]
 name = "brawzer"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "arti-client",
  "brawzer-engine",
@@ -833,14 +833,14 @@ dependencies = [
 
 [[package]]
 name = "brawzer-engine"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "log",
 ]
 
 [[package]]
 name = "brawzer-privacy"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "brawzer-settings",
  "url",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "brawzer-settings"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "directories",
  "serde",
@@ -859,7 +859,7 @@ dependencies = [
 
 [[package]]
 name = "brawzer-shield"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "adblock",
  "directories",
@@ -873,7 +873,7 @@ dependencies = [
 
 [[package]]
 name = "brawzer-updater"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "brawzer-settings",
  "directories",

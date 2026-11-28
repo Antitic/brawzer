@@ -39,6 +39,8 @@ pub fn is_private_window() -> bool {
 }
 
 pub struct Tab {
+    /// Dernière image reçue, pas encore convertie : les images arrivent plus vite qu'on ne peut les afficher.
+    pub pending_frame: Option<brawzer_engine::Frame>,
     /// Image précédente de la page, dessinée sous la nouvelle : évite un éclair blanc si la nouvelle n'est pas prête.
     pub prev_frame: Option<image::Handle>,
     /// Onglet de navigation privée : cookies et historique jetés à la fermeture.
@@ -295,6 +297,7 @@ pub enum Message {
     PinActiveTab,
     SelectSpace(usize),
     NewSpace,
+    FlushFrames,
     ImportVault,
     VaultPath(String),
     Back,
@@ -477,6 +480,7 @@ fn ui_events(event: iced::Event, status: iced::event::Status, _: window::Id) -> 
 
 fn new_tab_model(view: Option<ViewId>, url: &str, now: Instant) -> Tab {
     Tab {
+        pending_frame: None,
         prev_frame: None,
         private: false,
         icon: None,
@@ -588,6 +592,9 @@ impl App {
             vec![Subscription::run(engine_events), iced::event::listen_with(ui_events), iced::system::theme_changes().map(Message::SystemTheme)];
         if self.downloads.active() {
             subs.push(iced::time::every(std::time::Duration::from_millis(400)).map(|_| Message::Tick));
+        }
+        if self.engine.renders_pages() {
+            subs.push(iced::time::every(std::time::Duration::from_millis(16)).map(|_| Message::FlushFrames));
         }
         if crate::tor::get().is_some() {
             subs.push(iced::time::every(std::time::Duration::from_secs(2)).map(|_| Message::TorTick));
@@ -1211,9 +1218,7 @@ impl App {
             }
             Event::Frame { view, frame } => {
                 if let Some(tab) = self.tab_mut(view) {
-                    let pixels = Arc::try_unwrap(frame.rgba).unwrap_or_else(|a| (*a).clone());
-                    tab.prev_frame = tab.frame.take();
-                    tab.frame = Some(image::Handle::from_rgba(frame.width, frame.height, pixels));
+                    tab.pending_frame = Some(frame);
                 }
             }
             Event::Favicon { view, frame } => {
@@ -1538,7 +1543,7 @@ impl App {
     // ----- Mise à jour -----
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
-        if !matches!(message, Message::MouseMoved(_) | Message::Tick | Message::SleepCheck | Message::Engine(Event::Frame { .. })) {
+        if !matches!(message, Message::MouseMoved(_) | Message::Tick | Message::FlushFrames | Message::SleepCheck | Message::Engine(Event::Frame { .. })) {
             log::debug!("{message:?}");
         }
         match message {
@@ -1847,6 +1852,16 @@ impl App {
                 return Task::done(Message::PageResized(self.page_size));
             }
             // Rien à faire : le message sert à redessiner pendant une animation.
+            Message::FlushFrames => {
+                // Une seule conversion par onglet et par rafraîchissement, quel que soit le nombre d'images reçues.
+                for tab in self.spaces.iter_mut().flat_map(|s| s.tabs.iter_mut()).chain(self.pins.iter_mut().flatten()) {
+                    if let Some(frame) = tab.pending_frame.take() {
+                        let pixels = Arc::try_unwrap(frame.rgba).unwrap_or_else(|a| (*a).clone());
+                        tab.prev_frame = tab.frame.take();
+                        tab.frame = Some(image::Handle::from_rgba(frame.width, frame.height, pixels));
+                    }
+                }
+            }
             Message::Tick => {}
             Message::SleepCheck => self.sleep_idle_tabs(),
             Message::Edit(Edit::TorEnabled(v)) => {
