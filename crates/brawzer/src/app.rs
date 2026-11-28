@@ -39,6 +39,8 @@ pub fn is_private_window() -> bool {
 }
 
 pub struct Tab {
+    /// Image précédente de la page, dessinée sous la nouvelle : évite un éclair blanc si la nouvelle n'est pas prête.
+    pub prev_frame: Option<image::Handle>,
     /// Onglet de navigation privée : cookies et historique jetés à la fermeture.
     pub private: bool,
     /// Icône du site, envoyée par le moteur.
@@ -475,6 +477,7 @@ fn ui_events(event: iced::Event, status: iced::event::Status, _: window::Id) -> 
 
 fn new_tab_model(view: Option<ViewId>, url: &str, now: Instant) -> Tab {
     Tab {
+        prev_frame: None,
         private: false,
         icon: None,
         split: None,
@@ -1209,6 +1212,7 @@ impl App {
             Event::Frame { view, frame } => {
                 if let Some(tab) = self.tab_mut(view) {
                     let pixels = Arc::try_unwrap(frame.rgba).unwrap_or_else(|a| (*a).clone());
+                    tab.prev_frame = tab.frame.take();
                     tab.frame = Some(image::Handle::from_rgba(frame.width, frame.height, pixels));
                 }
             }

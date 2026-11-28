@@ -36,7 +36,15 @@ pub fn view(app: &App) -> Element<'_, Message> {
     }
 
     let content: Element<'_, Message> = match &tab.frame {
-        Some(frame) => image(frame.clone()).width(Length::Fill).height(Length::Fill).content_fit(ContentFit::Fill).filter_method(image::FilterMethod::Linear).border_radius(radius).into(),
+        Some(frame) => {
+            let draw = |h: &iced::widget::image::Handle| {
+                image(h.clone()).width(Length::Fill).height(Length::Fill).content_fit(ContentFit::Fill).filter_method(image::FilterMethod::Linear).border_radius(radius)
+            };
+            match &tab.prev_frame {
+                Some(prev) => iced::widget::stack![draw(prev), draw(frame)].into(),
+                None => draw(frame).into(),
+            }
+        }
         None if !app.engine.renders_pages() => container(
             column![
                 text(tab.url.clone()).font(MONO).size(13).color(p.fg2),
