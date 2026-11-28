@@ -3,7 +3,7 @@
 # binaire Brawzer, dans une archive brawzer-<version>-linux-<arch>.tar.gz, avec release.json,
 # SHA256SUMS et, si MINISIGN_SECRET_KEY est défini, SHA256SUMS.minisig.
 #
-#   LADYBIRD_PREFIX=dist/ladybird scripts/package.sh <version> [dossier de sortie]
+#   LADYBIRD_PREFIX=dist/ladybird [LADYBIRD_COMMIT=…] scripts/package.sh <version> [dossier de sortie]
 
 set -euo pipefail
 
@@ -27,7 +27,7 @@ install -Dm644 "$ROOT/packaging/brawzer.desktop" "$STAGE/share/applications/braw
 install -Dm644 "$ROOT/assets/fonts/OFL.txt" "$STAGE/share/doc/brawzer/fonts-OFL.txt"
 install -Dm644 "$ROOT/LICENSE" "$STAGE/share/doc/brawzer/LICENSE"
 
-LADYBIRD_COMMIT="$(git -C "$ROOT/ladybird" rev-parse HEAD)"
+LADYBIRD_COMMIT="${LADYBIRD_COMMIT:-$(git -C "$ROOT/ladybird" rev-parse HEAD)}"
 cat > "$OUT/release.json" <<JSON
 {"version": "$VERSION", "ladybird_commit": "$LADYBIRD_COMMIT", "date": "$(date -u +%Y-%m-%d)"}
 JSON
