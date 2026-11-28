@@ -1,0 +1,59 @@
+# Publie la release à partir du paquet déjà compilé et poussé à la racine du dépôt
+# (brawzer-<version>-linux-x86_64.tar.gz.part00, .part01…). Rien n'est recompilé.
+#
+# Pour l'approuver : Settings → Environments → « release » → Required reviewers (toi).
+# Le workflow se lance à la main (Actions → Publier la release → Run workflow), puis attend ton approbation.
+name: Publier la release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version à publier (sans le v), par exemple 0.1.0"
+        required: true
+        default: "0.1.0"
+      prerelease:
+        description: "Marquer comme préversion"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # L'approbation se règle sur cet environnement.
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Recoller et vérifier l'archive
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          A="brawzer-${VERSION}-linux-x86_64.tar.gz"
+          ls "${A}.part"* >/dev/null
+          cat "${A}.part"* > "$A"
+          grep " ${A}\$" SHA256SUMS | sha256sum -c -
+          grep " release.json\$" SHA256SUMS | sha256sum -c -
+          tar tzf "$A" | grep -q '^./bin/brawzer$'
+          ls -la "$A"
+
+      - name: Créer la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          A="brawzer-${VERSION}-linux-x86_64.tar.gz"
+          flags=""
+          [ "$PRERELEASE" = "true" ] && flags="--prerelease"
+          gh release create "v${VERSION}" "$A" release.json SHA256SUMS \
+            --target "${GITHUB_SHA}" --title "Brawzer ${VERSION}" $flags \
+            --notes "Brawzer ${VERSION} pour Linux x86_64, moteur Ladybird, Tor et proxy Snowflake inclus.
+
+          Installation : extraire l'archive (tar xzf), puis lancer bin/brawzer.
+          Paquet non signé : vérifier avec SHA256SUMS."
