@@ -13,6 +13,11 @@
 - Anti-fingerprinting par script (écran, processeur, langues, bruit sur le canvas).
 - Raccourcis modifiables depuis `about:settings`.
 
+- Vue scindée (Ctrl+Maj+E) et aperçu de lien (Maj+clic : le lien s'ouvre dans le second panneau ; la page renvoie l'adresse par le titre du document).
+- Gestionnaire de téléchargements avec reprise (Ctrl+Maj+J, ou `dl https://…` dans la barre d'adresse). Les téléchargements lancés depuis une page par Ladybird ne passent pas encore par lui.
+- Luminosité réglable du mode sombre (filtre CSS injecté).
+- Boutons de fenêtre dessinés par Brawzer (option, au redémarrage).
+
 ## Suite
 
 Chaque point dépend parfois d'une fonction que Ladybird n'expose pas encore au processus de
@@ -23,12 +28,8 @@ l'interface ; c'est indiqué entre parenthèses.
 - **YouTube** : injecter le script avant les scripts de la page (scripts utilisateur au
   démarrage du document).
 - **Conteneurs** : cookies séparés entre deux espaces persistants (un profil par espace).
-- **Vue scindée** et **aperçu de lien** (Maj+clic).
-- **Téléchargements** : gestionnaire avec reprise.
-- **Mode sombre** : intensité réglable (seuils de `LocalNavigable`).
 - **Anti-fingerprinting** strict au démarrage du document (aujourd'hui : script injecté après le chargement).
 - **Mode Vim** pour les raccourcis.
 - **Favicons** et couleur dominante du site pour le liseré.
 - **Flou réel** de l'arrière-plan (la sidebar est aujourd'hui un voile translucide sur la couleur du site, sans flou).
-- **Boutons de fenêtre** dessinés par Brawzer (la fenêtre utilise ceux du système).
 - **macOS**, puis **Windows**.

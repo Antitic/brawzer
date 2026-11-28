@@ -45,3 +45,18 @@ HTMLCanvasElement.prototype.toDataURL=function(...a){n(this);return g.apply(this
 HTMLCanvasElement.prototype.toBlob=function(...a){n(this);return b.apply(this,a)};
 CanvasRenderingContext2D.prototype.getImageData=function(...a){const r=gi.apply(this,a);for(let k=0;k<r.data.length;k+=64)r.data[k]^=1;return r}}catch(_){}
 })();"#;
+
+/// Préfixe du titre par lequel la page renvoie un lien à Brawzer (le moteur ne renvoie pas
+/// le résultat d'un script, mais il signale les changements de titre).
+pub const PEEK_TAG: &str = "\u{1}BRZPEEK:";
+
+/// Fonction appelée avec la position du clic : renvoie le lien qui s'y trouve par le titre.
+pub const PEEK: &str = r#"((x,y)=>{const e=document.elementFromPoint(x,y),a=e&&e.closest&&e.closest('a[href]');if(!a)return;const t=document.title;document.title='\u0001BRZPEEK:'+a.href;setTimeout(()=>{document.title=t},80)})"#;
+
+/// Luminosité du mode sombre : filtre léger sur la page (60 à 100 % selon le réglage).
+pub fn dark_intensity(percent: u8) -> String {
+    let k = 0.6 + 0.4 * (percent.min(100) as f32 / 100.0);
+    format!(
+        "(()=>{{let s=document.getElementById('__brz_dark');if(!s){{s=document.createElement('style');s.id='__brz_dark';(document.head||document.documentElement).appendChild(s)}}s.textContent='html{{filter:brightness({k:.2})}}'}})();"
+    )
+}

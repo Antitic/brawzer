@@ -225,6 +225,19 @@ fn appearance(app: &App) -> Element<'_, Message> {
                     Edit::TintLine(!a.site_tint_line)
                 ),
                 item(
+                    "Luminosité du mode sombre",
+                    Some("Assombrit un peu plus les pages en mode sombre forcé".into()),
+                    slider_control(0..=100, a.dark_intensity as u32, " %", |v| Message::Edit(Edit::DarkIntensity(v)))
+                ),
+                toggle(
+                    app,
+                    "Boutons de fenêtre Brawzer",
+                    Some("Remplace la barre de titre du système (au prochain démarrage)"),
+                    "winbtn",
+                    a.custom_window_buttons,
+                    Edit::WindowButtons(!a.custom_window_buttons)
+                ),
+                item(
                     "Animations",
                     None,
                     segmented(&[(Animations::None, "Aucune"), (Animations::Subtle, "Subtiles"), (Animations::Rich, "Riches")], &a.animations, |v| {

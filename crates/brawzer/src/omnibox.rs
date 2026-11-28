@@ -19,6 +19,9 @@ pub const BANGS: &[(&str, &str, &str)] = &[
     ("wr", "WordReference", "https://www.wordreference.com/fren/{q}"),
 ];
 
+/// Préfixe interne d'une demande de téléchargement (`dl https://…` dans la barre d'adresse).
+pub const DOWNLOAD_PREFIX: &str = "brzdl:";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     /// Une adresse à charger.
@@ -87,6 +90,11 @@ pub fn resolve(input: &str, engine: &SearchEngine, https_only: bool, clean_urls:
     }
     if input.eq_ignore_ascii_case("about:settings") || input.starts_with("about:settings#") {
         return Some(Target::Internal(input.to_ascii_lowercase()));
+    }
+    if let Some(rest) = input.strip_prefix("dl ")
+        && Url::parse(rest.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
+    {
+        return Some(Target::Url(format!("{DOWNLOAD_PREFIX}{}", rest.trim())));
     }
     if let Some(url) = bang(input) {
         return Some(Target::Url(url));

@@ -63,5 +63,30 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .on_exit(Message::PageExit);
 
     // La taille se mesure sur la carte entière, marge comprise : on la retire pour le moteur.
-    card(sensor(interactive).on_show(Message::PageResized).on_resize(Message::PageResized).into(), radius, padding)
+    let main = sensor(interactive).on_show(Message::PageResized).on_resize(Message::PageResized);
+    let Some(split) = &tab.split else {
+        return card(main.into(), radius, padding);
+    };
+    let side: Element<'_, Message> = match &split.frame {
+        Some(frame) => image(frame.clone()).width(Length::Fill).height(Length::Fill).content_fit(ContentFit::Fill).filter_method(image::FilterMethod::Linear).border_radius(radius).into(),
+        None => container(text("Chargement…").color(p.fg2)).center(Length::Fill).into(),
+    };
+    let side = mouse_area(side)
+        .on_move(Message::SplitMoved)
+        .on_press(Message::PagePress(mouse::Button::Left))
+        .on_release(Message::PageRelease(mouse::Button::Left))
+        .on_right_press(Message::PagePress(mouse::Button::Right))
+        .on_middle_press(Message::PagePress(mouse::Button::Middle))
+        .on_scroll(Message::PageScroll)
+        .on_exit(Message::PageExit);
+    let close = iced::widget::button(text("✕").size(12)).on_press(Message::CloseSplit).padding([2, 8]);
+    let side_col = column![
+        iced::widget::row![text(split.url.clone()).size(12).color(p.fg2).width(Length::Fill), close].align_y(iced::Alignment::Center).padding([4, 8]),
+        sensor(side).on_show(Message::SplitResized).on_resize(Message::SplitResized),
+    ];
+    iced::widget::row![
+        container(container(main).width(Length::Fill).height(Length::Fill).style(theme::page_card(radius))).padding(Padding { right: 4.0, ..padding }).width(Length::FillPortion(1)).height(Length::Fill),
+        container(container(side_col).width(Length::Fill).height(Length::Fill).style(theme::page_card(radius))).padding(Padding { left: 4.0, ..padding }).width(Length::FillPortion(1)).height(Length::Fill),
+    ]
+    .into()
 }

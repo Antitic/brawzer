@@ -3,6 +3,7 @@
 mod app;
 mod blocker;
 mod chord;
+mod downloads;
 mod omnibox;
 mod pagejs;
 mod session;
@@ -29,6 +30,7 @@ fn main() -> iced::Result {
     }
 
     let engine = app::start_engine(&settings);
+    let custom_buttons = settings.appearance.custom_window_buttons;
 
     let mut application =
         iced::application(move || app::App::boot(settings.clone(), settings_path.clone(), engine.clone()), app::App::update, view::view)
@@ -40,7 +42,7 @@ fn main() -> iced::Result {
             .theme(|_: &app::App| ui::theme::theme())
             .scale_factor(|app: &app::App| app.settings.appearance.ui_scale as f32 / 100.0)
             .default_font(ui::theme::SANS)
-            .window_size((1280.0, 820.0))
+            .window(iced::window::Settings { size: iced::Size::new(1280.0, 820.0), decorations: !custom_buttons, ..Default::default() })
             .antialiasing(true);
     for font in ui::theme::FONTS {
         application = application.font(font);

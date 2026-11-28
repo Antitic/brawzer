@@ -104,6 +104,8 @@ pub struct Appearance {
     pub ui_scale: u32,
     /// La fenêtre prend la teinte du site ouvert.
     pub site_tint_line: bool,
+    /// Boutons de fenêtre dessinés par Brawzer (sans barre de titre du système). Demande un redémarrage.
+    pub custom_window_buttons: bool,
     pub animations: Animations,
     pub force_dark: ForceDark,
     /// Luminosité du fond recalculé par le mode sombre forcé, en pourcents.
@@ -132,6 +134,7 @@ impl Default for Appearance {
             sidebar_width: 252,
             ui_scale: 100,
             site_tint_line: true,
+            custom_window_buttons: false,
             animations: Animations::Rich,
             force_dark: ForceDark::IfMissing,
             dark_intensity: 70,
@@ -357,11 +360,13 @@ pub enum Action {
     ElementZapper,
     ReaderMode,
     PictureInPicture,
+    SplitView,
+    Downloads,
     OpenSettings,
 }
 
 impl Action {
-    pub const ALL: [Action; 17] = [
+    pub const ALL: [Action; 19] = [
         Action::NewTab,
         Action::CloseTab,
         Action::ReopenClosedTab,
@@ -378,6 +383,8 @@ impl Action {
         Action::ElementZapper,
         Action::ReaderMode,
         Action::PictureInPicture,
+        Action::SplitView,
+        Action::Downloads,
         Action::OpenSettings,
     ];
 
@@ -399,6 +406,8 @@ impl Action {
             Action::ElementZapper => "Zappeur d'éléments",
             Action::ReaderMode => "Mode lecture",
             Action::PictureInPicture => "Picture-in-Picture",
+            Action::SplitView => "Vue scindée",
+            Action::Downloads => "Téléchargements",
             Action::OpenSettings => "Réglages",
         }
     }
@@ -421,6 +430,8 @@ impl Action {
             Action::ElementZapper => "Ctrl+Shift+X",
             Action::ReaderMode => "F9",
             Action::PictureInPicture => "Ctrl+Shift+P",
+            Action::SplitView => "Ctrl+Shift+E",
+            Action::Downloads => "Ctrl+Shift+J",
             Action::OpenSettings => "Ctrl+Comma",
         }
     }

@@ -25,7 +25,15 @@ pub const SETTINGS_SEARCH_ID: &str = "settings-search";
 
 // ---------- Modèle ----------
 
+/// Second panneau d'un onglet (vue scindée ou aperçu de lien).
+pub struct Split {
+    pub view: ViewId,
+    pub url: String,
+    pub frame: Option<image::Handle>,
+}
+
 pub struct Tab {
+    pub split: Option<Split>,
     /// `None` pour les pages internes (about:settings), dessinées par Brawzer.
     pub view: Option<ViewId>,
     pub url: String,
@@ -74,6 +82,8 @@ pub enum Overlay {
     Palette,
     /// Bouclier du site affiché.
     Shield,
+    /// Liste des téléchargements.
+    Downloads,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,7 +212,12 @@ pub struct App {
     /// Le système est en thème sombre (utile quand le réglage est « Système »).
     pub system_dark: bool,
     pub page_size: Size,
+    pub downloads: crate::downloads::Downloads,
     pub cursor: Point,
+    /// Panneau qui reçoit la souris et le clavier : 0 la page, 1 le second panneau.
+    pub pane: u8,
+    pub shift: bool,
+    pub split_size: Size,
     pub buttons: i32,
     pub dragging_sidebar: Option<(f32, u32)>,
     pub switches: HashMap<String, Animation<bool>>,
@@ -240,6 +255,15 @@ pub enum Message {
     SidebarGrab,
     // Page
     PageResized(Size),
+    SplitResized(Size),
+    SplitMoved(Point),
+    CloseSplit,
+    CancelDownload(usize),
+    OpenFolder,
+    WindowDrag,
+    WindowMinimize,
+    WindowMaximize,
+    WindowClose,
     PageMoved(Point),
     PagePress(mouse::Button),
     PageRelease(mouse::Button),
@@ -278,7 +302,9 @@ pub enum Edit {
     Layout(Layout),
     SidebarWidth(u32),
     UiScale(u32),
+    DarkIntensity(u32),
     TintLine(bool),
+    WindowButtons(bool),
     Theme(ThemeSetting),
     Animations(Animations),
     ForceDark(ForceDark),
@@ -306,6 +332,7 @@ impl Edit {
     fn switch_key(&self) -> Option<(String, bool)> {
         let (key, on) = match self {
             Edit::TintLine(v) => ("tint".to_owned(), *v),
+            Edit::WindowButtons(v) => ("winbtn".to_owned(), *v),
             Edit::SpaceCookies(i, v) => (format!("cookies-{i}"), *v),
             Edit::RestoreSession(v) => ("restore".into(), *v),
             Edit::ShieldEnabled(v) => ("shield".into(), *v),
@@ -373,6 +400,7 @@ fn ui_events(event: iced::Event, status: iced::event::Status, _: window::Id) -> 
 
 fn new_tab_model(view: Option<ViewId>, url: &str, now: Instant) -> Tab {
     Tab {
+        split: None,
         view,
         url: url.to_owned(),
         title: String::new(),
@@ -415,6 +443,10 @@ impl App {
             window_scale: 1.0,
             system_dark: false,
             page_size: Size::new(1024.0, 700.0),
+            pane: 0,
+            downloads: Default::default(),
+            shift: false,
+            split_size: Size::new(512.0, 700.0),
             cursor: Point::ORIGIN,
             buttons: 0,
             dragging_sidebar: None,
@@ -452,6 +484,9 @@ impl App {
     pub fn subscription(&self) -> Subscription<Message> {
         let mut subs =
             vec![Subscription::run(engine_events), iced::event::listen_with(ui_events), iced::system::theme_changes().map(Message::SystemTheme)];
+        if self.downloads.active() {
+            subs.push(iced::time::every(std::time::Duration::from_millis(400)).map(|_| Message::Tick));
+        }
         subs.push(iced::time::every(std::time::Duration::from_secs(60)).map(|_| Message::SleepCheck));
         if self.is_animating() {
             subs.push(window::frames().map(|_| Message::Tick));
@@ -508,6 +543,56 @@ impl App {
         self.current().and_then(|t| t.view)
     }
 
+    /// La vue qui reçoit la souris et le clavier.
+    fn pane_view(&self) -> Option<ViewId> {
+        if self.pane == 1
+            && let Some(sp) = self.current().and_then(|t| t.split.as_ref())
+        {
+            return Some(sp.view);
+        }
+        self.current_view()
+    }
+
+    fn split_mut(&mut self, view: ViewId) -> Option<&mut Split> {
+        self.spaces.iter_mut().flat_map(|s| s.tabs.iter_mut()).chain(self.pins.iter_mut().flatten()).find_map(|t| t.split.as_mut().filter(|s| s.view == view))
+    }
+
+    fn physical_split_size(&self) -> (u32, u32) {
+        let f = self.page_scale();
+        ((self.split_size.width * f).round().max(1.0) as u32, (self.split_size.height * f).round().max(1.0) as u32)
+    }
+
+    /// Ouvre ou remplace le second panneau de l'onglet courant.
+    fn open_split(&mut self, url: &str) {
+        let (w, h) = self.physical_split_size();
+        let private = self.private_space(self.space);
+        let scale = self.window_scale as f64;
+        let engine = self.engine.clone();
+        let Some(tab) = self.current_mut() else { return };
+        if tab.view.is_none() {
+            return;
+        }
+        if let Some(sp) = &tab.split {
+            engine.load(sp.view, url);
+        } else {
+            let view = engine.create_view(w, h, private);
+            engine.resize(view, w, h, scale);
+            engine.load(view, url);
+            tab.split = Some(Split { view, url: url.to_owned(), frame: None });
+        }
+        self.pane = 1;
+    }
+
+    fn close_split(&mut self) {
+        let engine = self.engine.clone();
+        if let Some(tab) = self.current_mut()
+            && let Some(sp) = tab.split.take()
+        {
+            engine.close_view(sp.view);
+        }
+        self.pane = 0;
+    }
+
     fn tab_mut(&mut self, view: ViewId) -> Option<&mut Tab> {
         self.spaces.iter_mut().flat_map(|s| s.tabs.iter_mut()).chain(self.pins.iter_mut().flatten()).find(|t| t.view == Some(view))
     }
@@ -557,8 +642,23 @@ impl App {
         self.after_tab_change();
     }
 
+    fn download_dir(&self) -> PathBuf {
+        self.settings.general.download_dir.clone().unwrap_or_else(|| {
+            let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+            let d = home.join("Downloads");
+            if d.is_dir() { d } else { home }
+        })
+    }
+
     fn open_target(&mut self, target: Target, new_tab: bool) {
         let url = target.as_str().to_owned();
+        if let Some(link) = url.strip_prefix(crate::omnibox::DOWNLOAD_PREFIX) {
+            let dir = self.download_dir();
+            let _ = std::fs::create_dir_all(&dir);
+            self.downloads.start(link, &dir);
+            self.overlay = Overlay::Downloads;
+            return;
+        }
         if new_tab || self.current().is_none() {
             // about:settings n'est ouvert qu'une fois par espace.
             if let Target::Internal(_) = target
@@ -606,6 +706,9 @@ impl App {
         if let Some(view) = tab.view {
             self.engine.close_view(view);
         }
+        if let Some(sp) = &tab.split {
+            self.engine.close_view(sp.view);
+        }
         space.closed.push(tab.url);
         if space.active >= space.tabs.len() {
             space.active = space.tabs.len().saturating_sub(1);
@@ -629,6 +732,14 @@ impl App {
                 self.engine.resize(view, w, h, self.window_scale as f64);
             }
         }
+        let current_tab_view = current;
+        for tab in self.spaces.iter().flat_map(|s| &s.tabs).chain(self.pins.iter().flatten()) {
+            if let Some(sp) = &tab.split {
+                let visible = tab.view.is_some() && tab.view == current_tab_view;
+                self.engine.set_visible(sp.view, visible);
+            }
+        }
+        self.pane = 0;
         self.save_session();
     }
 
@@ -664,6 +775,7 @@ impl App {
             if let Some(view) = tab.view
                 && Some(view) != current
                 && !tab.is_settings()
+                && tab.split.is_none()
                 && !tab.url.is_empty()
                 && now.duration_since(tab.last_used) > limit
             {
@@ -734,7 +846,9 @@ impl App {
             Edit::Layout(l) => s.appearance.layout = l,
             Edit::SidebarWidth(w) => s.appearance.sidebar_width = w,
             Edit::UiScale(v) => s.appearance.ui_scale = v,
+            Edit::DarkIntensity(v) => s.appearance.dark_intensity = v.min(100) as u8,
             Edit::TintLine(v) => s.appearance.site_tint_line = v,
+            Edit::WindowButtons(v) => s.appearance.custom_window_buttons = v,
             Edit::Theme(t) => s.appearance.theme = t,
             Edit::Animations(v) => s.appearance.animations = v,
             Edit::ForceDark(v) => {
@@ -863,6 +977,30 @@ impl App {
     // ----- Événements du moteur -----
 
     fn on_engine(&mut self, event: Event) -> Task<Message> {
+        let view = match &event {
+            Event::Frame { view, .. } | Event::Title { view, .. } | Event::Url { view, .. } | Event::LoadFinish { view, .. } => Some(*view),
+            _ => None,
+        };
+        if let Some(v) = view
+            && let Some(sp) = self.split_mut(v)
+        {
+            match event {
+                Event::Frame { frame, .. } => {
+                    let pixels = Arc::try_unwrap(frame.rgba).unwrap_or_else(|a| (*a).clone());
+                    sp.frame = Some(image::Handle::from_rgba(frame.width, frame.height, pixels));
+                }
+                Event::Url { url, .. } | Event::LoadFinish { url, .. } => sp.url = url,
+                _ => {}
+            }
+            return Task::none();
+        }
+        if let Event::Title { title, .. } = &event
+            && let Some(url) = title.strip_prefix(crate::pagejs::PEEK_TAG)
+        {
+            let url = url.to_owned();
+            self.open_split(&url);
+            return Task::none();
+        }
         match event {
             Event::Ready => {
                 self.engine_ready = true;
@@ -906,6 +1044,9 @@ impl App {
                     tab.url = url.clone();
                 }
                 self.engine.run_javascript(view, crate::pagejs::APPLY_ZAPS);
+                if self.settings.appearance.force_dark != ForceDark::Never {
+                    self.engine.run_javascript(view, &crate::pagejs::dark_intensity(self.settings.appearance.dark_intensity));
+                }
                 if self.settings.privacy.anti_fingerprinting {
                     self.engine.run_javascript(view, crate::pagejs::ANTI_FP);
                 }
@@ -1016,13 +1157,13 @@ impl App {
                     self.forward_key(&key, modifiers, None, false, false);
                 }
             }
-            keyboard::Event::ModifiersChanged(_) => {}
+            keyboard::Event::ModifiersChanged(m) => self.shift = m.shift(),
         }
         Task::none()
     }
 
     fn forward_key(&self, key: &keyboard::Key, modifiers: keyboard::Modifiers, text: Option<&str>, repeat: bool, pressed: bool) {
-        let Some(view) = self.current_view() else { return };
+        let Some(view) = self.pane_view() else { return };
         let code = match key.as_ref() {
             keyboard::Key::Character(c) => c.chars().next().and_then(brawzer_engine::keycodes::from_char),
             keyboard::Key::Named(named) => {
@@ -1114,6 +1255,14 @@ impl App {
                 }
             }
             Action::OpenSettings => self.open_target(Target::Internal(SETTINGS_URL.into()), true),
+            Action::Downloads => self.overlay = if self.overlay == Overlay::Downloads { Overlay::None } else { Overlay::Downloads },
+            Action::SplitView => {
+                if self.current().is_some_and(|t| t.split.is_some()) {
+                    self.close_split();
+                } else {
+                    self.open_split("https://duckduckgo.com/");
+                }
+            }
             Action::ReaderMode | Action::PictureInPicture => {
                 if let Some(v) = self.current_view() {
                     let js = if action == Action::ReaderMode { crate::pagejs::READER } else { crate::pagejs::PIP };
@@ -1127,7 +1276,7 @@ impl App {
     // ----- Souris sur la page -----
 
     fn send_mouse(&self, kind: MouseKind, button: MouseButton, wheel: (f64, f64)) {
-        let Some(view) = self.current_view() else { return };
+        let Some(view) = self.pane_view() else { return };
         let scale = self.page_scale();
         self.engine.mouse(
             view,
@@ -1296,13 +1445,44 @@ impl App {
                     self.engine.resize(view, w, h, self.window_scale as f64);
                 }
             }
+            Message::SplitResized(size) => {
+                self.split_size = size;
+                if let Some(sp) = self.current().and_then(|t| t.split.as_ref()) {
+                    let (w, h) = self.physical_split_size();
+                    self.engine.resize(sp.view, w, h, self.window_scale as f64);
+                }
+            }
+            Message::SplitMoved(p) => {
+                self.pane = 1;
+                self.cursor = p;
+                self.send_mouse(MouseKind::Move, MouseButton::None, (0.0, 0.0));
+            }
+            Message::CloseSplit => self.close_split(),
+            Message::CancelDownload(i) => self.downloads.cancel(i),
+            Message::OpenFolder => {
+                let _ = std::process::Command::new("xdg-open").arg(self.download_dir()).spawn();
+            }
+            Message::WindowDrag => return window::latest().and_then(window::drag),
+            Message::WindowMinimize => return window::latest().and_then(|id| window::minimize(id, true)),
+            Message::WindowMaximize => return window::latest().and_then(window::toggle_maximize),
+            Message::WindowClose => return window::latest().and_then(window::close),
             Message::PageMoved(p) => {
+                self.pane = 0;
                 self.cursor = p;
                 self.send_mouse(MouseKind::Move, MouseButton::None, (0.0, 0.0));
             }
             Message::PagePress(b) => {
                 if self.address.is_some() {
                     self.address = None;
+                }
+                if self.shift && self.pane == 0 && matches!(b, mouse::Button::Left) {
+                    // Aperçu : la page nous renvoie l'adresse du lien par son titre (voir Event::Title).
+                    if let Some(view) = self.current_view() {
+                        let k = self.settings.appearance.ui_scale as f32 / 100.0;
+                        let js = format!("{}({},{});", crate::pagejs::PEEK, self.cursor.x * k, self.cursor.y * k);
+                        self.engine.run_javascript(view, &js);
+                    }
+                    return Task::none();
                 }
                 let button = mouse_button(b);
                 self.buttons |= button as i32;

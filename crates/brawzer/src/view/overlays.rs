@@ -176,3 +176,54 @@ pub fn shield(app: &App) -> Element<'_, Message> {
     ]
     .into()
 }
+
+fn size(bytes: u64) -> String {
+    let mb = bytes as f64 / 1_000_000.0;
+    if mb >= 1000.0 { format!("{:.2} Go", mb / 1000.0) } else { format!("{mb:.1} Mo") }.replace('.', ",")
+}
+
+/// Liste des téléchargements (Ctrl+Maj+J, ou `dl https://…` dans la barre d'adresse).
+pub fn downloads(app: &App) -> Element<'_, Message> {
+    use crate::downloads::State;
+    let p = pal();
+    let list = app.downloads.list();
+    let mut col = column![].spacing(2).padding(Padding { top: 6.0, right: 8.0, bottom: 8.0, left: 8.0 });
+    if list.is_empty() {
+        col = col.push(container(text("Aucun téléchargement. Tape « dl https://… » dans la barre d'adresse.").size(13).color(p.fg2)).padding(14));
+    }
+    for (i, d) in list.iter().enumerate().rev() {
+        let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let (status, bar) = match &d.state {
+            State::Running => {
+                let frac = d.total.filter(|t| *t > 0).map_or(0.0, |t| d.received as f32 / t as f32);
+                (format!("{} / {}", size(d.received), d.total.map_or("?".into(), size)), Some(frac))
+            }
+            State::Done => (format!("Terminé · {}", size(d.received)), None),
+            State::Failed(e) => (format!("Échec : {e}"), None),
+            State::Cancelled => ("Annulé".to_owned(), None),
+        };
+        let mut info = column![text(name).size(13.5), text(status).size(12).color(p.fg2)].spacing(2).width(Length::Fill);
+        if let Some(f) = bar {
+            info = info.push(iced::widget::progress_bar(0.0..=1.0, f).girth(4));
+        }
+        let mut line = row![info].spacing(10).align_y(Vertical::Center).padding([8, 10]);
+        if d.state == State::Running {
+            line = line.push(pill_button(text("Annuler").size(12)).on_press(Message::CancelDownload(i)));
+        }
+        col = col.push(line);
+    }
+    let card = container(column![
+        row![text("Téléchargements").size(14).font(SANS_SEMIBOLD).width(Length::Fill), pill_button(text("Ouvrir le dossier").size(12)).on_press(Message::OpenFolder)]
+            .align_y(Vertical::Center)
+            .padding([12, 16]),
+        rule::horizontal(1).style(theme::line),
+        col,
+    ])
+    .width(Length::Fixed(380.0))
+    .style(theme::popover(18.0));
+    stack![
+        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Message::CloseOverlay),
+        container(opaque(card)).width(Length::Fill).align_x(Horizontal::Right).padding(Padding { top: 56.0, right: 14.0, ..Padding::ZERO }),
+    ]
+    .into()
+}

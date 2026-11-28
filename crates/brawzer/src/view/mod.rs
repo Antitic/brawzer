@@ -33,7 +33,24 @@ pub fn view(app: &App) -> Element<'_, Message> {
     match app.overlay {
         Overlay::Palette => layers.push(overlays::palette(app)),
         Overlay::Shield => layers.push(overlays::shield(app)),
+        Overlay::Downloads => layers.push(overlays::downloads(app)),
         Overlay::None => {}
     }
+    if app.settings.appearance.custom_window_buttons {
+        layers.push(window_controls());
+    }
     stack(layers).width(Length::Fill).height(Length::Fill).into()
+}
+
+/// Boutons de fenêtre en haut à droite et poignée de déplacement (fenêtre sans barre du système).
+fn window_controls<'a>() -> Element<'a, Message> {
+    use iced::widget::{button, mouse_area, text};
+    let b = |label: &'a str, m: Message| button(text(label).size(12)).on_press(m).padding([3, 9]).style(button::text);
+    let drag = mouse_area(container(text("")).width(Length::Fill).height(8)).on_press(Message::WindowDrag);
+    column![
+        drag,
+        row![iced::widget::space::horizontal(), b("–", Message::WindowMinimize), b("▢", Message::WindowMaximize), b("✕", Message::WindowClose)]
+            .padding([0, 8])
+    ]
+    .into()
 }
