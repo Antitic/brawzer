@@ -9,13 +9,17 @@ mode sombre sur les sites qui n'en ont pas, et se met à jour, moteur compris, d
 > n'a **pas encore été compilé** : Ladybird demande un compilateur plus récent que celui de
 > l'environnement de développement. La CI de release est la première à le compiler (voir plus bas).
 
-![Réglages, apparence](design/screenshots/apparence.png)
+![Réglages (thème sombre)](design/screenshots/reglages-sombre.png)
 
-![Recherche Ctrl+T](design/screenshots/recherche.png)
+![Recherche Ctrl+T](design/screenshots/recherche-sombre.png)
 
-![Onglets en haut, DNS et bouclier](design/screenshots/haut-dns-bouclier.png)
+![Sidebar, thème clair, fenêtre teintée par le site](design/screenshots/sidebar-clair.png)
 
-Maquette interactive du design : [design/maquette.html](design/maquette.html).
+![Bouclier](design/screenshots/bouclier-clair.png)
+
+![Onglets en haut](design/screenshots/onglets-en-haut-clair.png)
+
+Maquette interactive du design : [design/apple/maquette.html](design/apple/maquette.html).
 
 ## Fonctionnalités
 
@@ -25,7 +29,8 @@ Maquette interactive du design : [design/maquette.html](design/maquette.html).
 | Recherche Ctrl+T façon Zen, avec raccourcis `!yt`, `!w`, `!gh`… | ✅ |
 | Espaces d'onglets colorés ; espace éphémère (sans cookies persistants) | ✅ |
 | Panneaux épinglés dans la sidebar, mode zen, restauration de session | ✅ |
-| `about:settings` : menu, recherche, interrupteurs, curseurs et sélecteurs skeuomorphes | ✅ |
+| `about:settings` façon Réglages Système : liste à gauche, groupes arrondis, interrupteurs, curseurs et sélecteurs | ✅ |
+| Thème clair, sombre ou celui du système ; la fenêtre prend la teinte du site ouvert | ✅ |
 | Bouclier : 14 listes (EasyList, EasyPrivacy, uBlock Origin, AdGuard, Liste FR, bandeaux cookies…) | ✅ |
 | Pubs YouTube : script qui retire les pubs des réponses du lecteur et saute celles qui passent | ✅ |
 | Bouclier par site, statistiques par page et tableau de bord, zappeur (sélecteur CSS) | ✅ |

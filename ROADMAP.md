@@ -25,4 +25,6 @@ l'interface ; c'est indiqué entre parenthèses.
 - **Zappeur** : sélection d'un élément à la souris dans la page.
 - **Raccourcis** modifiables depuis `about:settings`, mode Vim.
 - **Favicons** et couleur dominante du site pour le liseré.
+- **Flou réel** de l'arrière-plan (la sidebar est aujourd'hui un voile translucide sur la couleur du site, sans flou).
+- **Boutons de fenêtre** dessinés par Brawzer (la fenêtre utilise ceux du système).
 - **macOS**, puis **Windows**.

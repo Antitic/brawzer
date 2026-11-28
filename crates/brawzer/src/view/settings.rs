@@ -1,6 +1,6 @@
-//! about:settings : menu à gauche, recherche en haut, réglages à droite.
+//! about:settings : une liste à gauche, des groupes arrondis à droite, comme les Réglages Système.
 
-use brawzer_settings::{Action, Animations, Channel, ForceDark, Layout, SearchEngine};
+use brawzer_settings::{Action, Animations, Channel, ForceDark, Layout, SearchEngine, Theme as ThemeSetting};
 use brawzer_shield::{CATALOG, Category};
 use iced::alignment::Vertical;
 use iced::widget::{Space, button, column, container, row, rule, scrollable, text, text_input};
@@ -8,96 +8,79 @@ use iced::{Color, Element, Length, Padding};
 
 use crate::app::{App, Edit, ListsState, Message, SETTINGS_SEARCH_ID, Section, UpdateState};
 use crate::chord;
-use crate::ui::controls::{dot, key, key_brass, knob_slider, rocker, switch};
+use crate::ui::controls::{accent_button, dot, keycap, pill_button, segmented, slider_control, switch};
 use crate::ui::icons::{Icon, icon};
-use crate::ui::theme::{self, BRASS, FAINT, FG, LED_OFF, MONO, MONO_MEDIUM, MUTED, SANS_SEMIBOLD, WARN};
+use crate::ui::theme::{self, MONO, SANS_BOLD, SANS_MEDIUM, SANS_SEMIBOLD, mix, pal};
 
-fn section_icon(s: Section) -> Icon {
+/// Icône et couleur de la pastille de chaque section.
+fn section_style(s: Section) -> (Icon, Color) {
     match s {
-        Section::General => Icon::Gear,
-        Section::Appearance => Icon::Contrast,
-        Section::Tabs => Icon::Tabs,
-        Section::Shield => Icon::Shield,
-        Section::Privacy => Icon::EyeOff,
-        Section::Dns => Icon::Globe,
-        Section::ProtonPass => Icon::Key,
-        Section::Shortcuts => Icon::Keyboard,
-        Section::Updates => Icon::Download,
+        Section::General => (Icon::Gear, Color::from_rgb8(0x8e, 0x8e, 0x93)),
+        Section::Appearance => (Icon::Contrast, Color::from_rgb8(0x0a, 0x84, 0xff)),
+        Section::Tabs => (Icon::Tabs, Color::from_rgb8(0xbf, 0x5a, 0xf2)),
+        Section::Shield => (Icon::Shield, Color::from_rgb8(0x34, 0xc7, 0x59)),
+        Section::Privacy => (Icon::EyeOff, Color::from_rgb8(0x30, 0xb0, 0xc7)),
+        Section::Dns => (Icon::Globe, Color::from_rgb8(0xff, 0x9f, 0x0a)),
+        Section::ProtonPass => (Icon::Key, Color::from_rgb8(0x6d, 0x4a, 0xff)),
+        Section::Shortcuts => (Icon::Keyboard, Color::from_rgb8(0x63, 0x63, 0x66)),
+        Section::Updates => (Icon::Download, Color::from_rgb8(0xff, 0x45, 0x3a)),
     }
 }
 
-pub fn view(app: &App) -> Element<'_, Message> {
-    let mut nav = column![
-        container(
-            row![
-                container(icon(Icon::Gear, 11.0, Color::from_rgb8(0x15, 0x13, 0x0f))).center(16).style(theme::fill(BRASS)),
-                text("Brawzer").font(SANS_SEMIBOLD).size(14)
-            ]
-            .spacing(10)
-            .align_y(Vertical::Center)
-        )
-        .padding([16, 14]),
-        rule::horizontal(1).style(theme::line),
-    ];
-    for s in Section::ALL {
-        let active = s == app.section;
-        let marker: Element<'_, Message> = if active {
-            container(Space::new()).width(2).height(Length::Fill).style(theme::fill(BRASS)).into()
-        } else {
-            Space::new().width(2).into()
-        };
-        nav = nav.push(
-            button(row![
-                marker,
-                container(
-                    row![icon(section_icon(s), 16.0, if active { FG } else { MUTED }), text(s.label()).size(13)]
-                        .spacing(10)
-                        .align_y(Vertical::Center)
-                )
-                .padding([0, 12])
-                .height(Length::Fill)
-                .align_y(Vertical::Center),
-            ])
-            .padding(0)
-            .height(36)
-            .width(Length::Fill)
-            .style(theme::item(active))
-            .on_press(Message::Section(s)),
-        );
-    }
-    let nav = container(nav).width(210).height(Length::Fill).style(theme::chrome);
+/// `radius` : arrondi de la carte de la page, que les deux moitiés de la fenêtre prolongent.
+pub fn view(app: &App, radius: f32) -> Element<'_, Message> {
+    let p = pal();
 
     let search = container(
         row![
-            icon(Icon::Search, 14.0, MUTED),
-            text_input("Rechercher un réglage (dns, cookies, sombre…)", &app.settings_query)
+            icon(Icon::Search, 14.0, p.fg2),
+            text_input("Rechercher", &app.settings_query)
                 .id(SETTINGS_SEARCH_ID)
                 .size(13)
-                .padding([6, 0])
+                .padding(0)
                 .style(theme::input)
                 .on_input(Message::SettingsSearch),
         ]
-        .spacing(8)
+        .spacing(7)
         .align_y(Vertical::Center),
     )
     .padding([0, 10])
-    .max_width(520)
-    .style(theme::address);
+    .height(30)
+    .align_y(Vertical::Center)
+    .style(theme::field(9.0));
 
-    let mut main = column![search].spacing(18);
+    let mut nav = column![search, Space::new().height(8)].spacing(2).padding(Padding { top: 18.0, right: 12.0, bottom: 18.0, left: 12.0 });
+    for s in Section::ALL {
+        let active = s == app.section;
+        let (glyph, color) = section_style(s);
+        let tile = container(icon(glyph, 14.0, Color::WHITE)).center(22).style(theme::round_fill(color, 6.0));
+        let label = text(s.label()).size(13.5).font(if active { SANS_MEDIUM } else { theme::SANS });
+        let content = row![tile, label].spacing(10).align_y(Vertical::Center);
+        let b = button(container(content).padding([0, 8]).height(Length::Fill).align_y(Vertical::Center))
+            .padding(0)
+            .width(Length::Fill)
+            .height(34)
+            .on_press(Message::Section(s));
+        nav = nav.push(if active { b.style(theme::accent_item) } else { b.style(theme::item(false, 9.0)) });
+    }
+    let nav = container(scrollable(nav).style(theme::scroll))
+        .width(232)
+        .height(Length::Fill)
+        .style(theme::solid(mix(p.page, p.fg, 0.025), [radius, 0.0, 0.0, radius]));
+
+    let mut main = column![].spacing(22).padding(Padding { top: 22.0, right: 40.0, bottom: 48.0, left: 40.0 }).max_width(780);
     if app.restart_needed {
         main = main.push(
             container(
                 row![
-                    dot(WARN, 7.0),
                     text("Certains changements s'appliquent au prochain démarrage de Brawzer.").size(13).width(Length::Fill),
-                    key_brass(text("Redémarrer").size(12)).on_press(Message::Restart),
+                    accent_button(text("Redémarrer").size(12.5).font(SANS_MEDIUM)).on_press(Message::Restart),
                 ]
-                .spacing(10)
+                .spacing(12)
                 .align_y(Vertical::Center),
             )
-            .padding([8, 12])
-            .style(theme::outlined),
+            .padding([10, 14])
+            .style(theme::banner),
         );
     }
     main = main.push(match app.section {
@@ -111,54 +94,60 @@ pub fn view(app: &App) -> Element<'_, Message> {
         Section::Shortcuts => shortcuts(app),
         Section::Updates => updates(app),
     });
+    let main = container(scrollable(main).width(Length::Fill).height(Length::Fill).style(theme::scroll))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::solid(p.grouped, [0.0, radius, radius, 0.0]));
 
-    row![
-        nav,
-        rule::vertical(1).style(theme::line),
-        scrollable(container(main).padding(Padding { top: 20.0, right: 32.0, bottom: 40.0, left: 32.0 }).max_width(900))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(theme::scroll),
-    ]
-    .into()
+    row![nav, rule::vertical(1).style(theme::line), main].into()
 }
 
 // ---------- Briques ----------
 
 fn header<'a>(title: &'a str, lead: &'a str) -> Element<'a, Message> {
-    column![text(title).font(SANS_SEMIBOLD).size(20), text(lead).size(13).color(MUTED)].spacing(4).into()
+    column![text(title).font(SANS_BOLD).size(28), text(lead).size(13).color(pal().fg2)].spacing(6).into()
 }
 
-fn group<'a>(title: &'a str, rows: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    let mut col = column![
-        rule::horizontal(1).style(theme::line),
-        container(text(title.to_uppercase()).font(MONO_MEDIUM).size(10).color(FAINT)).padding(Padding { top: 14.0, bottom: 4.0, ..Padding::ZERO }),
-    ];
-    for r in rows {
+/// Un groupe de lignes sur une carte arrondie, avec un filet entre chaque ligne.
+fn group<'a>(label: Option<&'a str>, rows: Vec<Element<'a, Message>>) -> Element<'a, Message> {
+    let mut col = column![];
+    let last = rows.len().saturating_sub(1);
+    for (i, r) in rows.into_iter().enumerate() {
         col = col.push(r);
+        if i != last {
+            col = col.push(container(rule::horizontal(1).style(theme::line)).padding(Padding { left: 14.0, ..Padding::ZERO }));
+        }
     }
-    col.into()
+    let card = container(col).width(Length::Fill).style(theme::group);
+    match label {
+        Some(l) => column![container(text(l).size(12).font(SANS_MEDIUM).color(pal().fg2)).padding(Padding { left: 14.0, ..Padding::ZERO }), card]
+            .spacing(6)
+            .into(),
+        None => card.into(),
+    }
 }
 
 fn item<'a>(label: impl Into<String>, sub: Option<String>, control: Element<'a, Message>) -> Element<'a, Message> {
-    let mut left = column![text(label.into()).size(13)].spacing(2);
+    let mut left = column![text(label.into()).size(13.5)].spacing(2);
     if let Some(sub) = sub {
-        left = left.push(text(sub).size(11).color(MUTED));
+        left = left.push(text(sub).size(12).color(pal().fg2));
     }
-    container(row![left.width(Length::Fill), control].spacing(16).align_y(Vertical::Center)).padding([10, 0]).into()
+    container(row![left.width(Length::Fill), control].spacing(16).align_y(Vertical::Center)).padding([8, 14]).align_y(Vertical::Center).into()
 }
 
 fn toggle<'a>(app: &App, label: &'a str, sub: Option<&'a str>, key_name: &str, on: bool, edit: Edit) -> Element<'a, Message> {
     item(label, sub.map(str::to_owned), switch(app.switch_t(key_name, on), Message::Edit(edit)))
 }
 
-/// Fonctions prévues mais pas encore dans cette version : affichées comme telles, sans faux réglage.
+/// Fonctions prévues mais pas encore dans cette version : listées comme telles, sans faux réglage.
 fn planned<'a>(items: &[&'a str]) -> Element<'a, Message> {
-    let mut col = column![text("PRÉVU").font(MONO_MEDIUM).size(10).color(FAINT)].spacing(6);
-    for i in items {
-        col = col.push(row![dot(LED_OFF, 6.0), text(*i).size(12).color(MUTED)].spacing(8).align_y(Vertical::Center));
-    }
-    container(col).padding(12).width(Length::Fill).style(theme::outlined).into()
+    let rows = items
+        .iter()
+        .map(|i| {
+            container(row![dot(pal().fg3, 6.0), text(*i).size(12.5).color(pal().fg2)].spacing(10).align_y(Vertical::Center)).padding([9, 14]).into()
+        })
+        .collect();
+    group(Some("Prévu"), rows)
 }
 
 // ---------- Sections ----------
@@ -168,60 +157,69 @@ fn general(app: &App) -> Element<'_, Message> {
     column![
         header("Général", "Démarrage, moteur de recherche et téléchargements."),
         group(
-            "Recherche",
-            vec![item(
-                "Moteur de recherche",
-                Some("Utilisé par la barre d'adresse et la recherche Ctrl+T".into()),
-                rocker(&engines, &app.settings.general.search_engine, |e| Message::Edit(Edit::SearchEngine(e)))
-            )]
-        ),
-        group(
-            "Démarrage",
-            vec![toggle(
-                app,
-                "Restaurer la session",
-                Some("Rouvre les onglets et les espaces au démarrage"),
-                "restore",
-                app.settings.general.restore_session,
-                Edit::RestoreSession(!app.settings.general.restore_session)
-            )]
+            None,
+            vec![
+                item(
+                    "Moteur de recherche",
+                    Some("Utilisé par la barre d'adresse et la recherche Ctrl+T".into()),
+                    segmented(&engines, &app.settings.general.search_engine, |e| Message::Edit(Edit::SearchEngine(e)))
+                ),
+                toggle(
+                    app,
+                    "Restaurer la session",
+                    Some("Rouvre les onglets et les espaces au démarrage"),
+                    "restore",
+                    app.settings.general.restore_session,
+                    Edit::RestoreSession(!app.settings.general.restore_session)
+                ),
+            ]
         ),
         planned(&["Gestionnaire de téléchargements avec reprise et dossier par type de fichier"]),
     ]
-    .spacing(18)
+    .spacing(22)
     .into()
 }
 
 fn appearance(app: &App) -> Element<'_, Message> {
     let a = &app.settings.appearance;
     column![
-        header("Apparence", "Disposition, taille et mode sombre."),
+        header("Apparence", "Thème, disposition, taille et mode sombre."),
         group(
-            "Interface",
+            Some("Interface"),
             vec![
+                item(
+                    "Thème",
+                    None,
+                    segmented(&[(ThemeSetting::System, "Système"), (ThemeSetting::Light, "Clair"), (ThemeSetting::Dark, "Sombre")], &a.theme, |t| {
+                        Message::Edit(Edit::Theme(t))
+                    })
+                ),
                 item(
                     "Disposition des onglets",
                     None,
-                    rocker(&[(Layout::Top, "En haut"), (Layout::Sidebar, "Sidebar")], &a.layout, |l| Message::Edit(Edit::Layout(l)))
+                    segmented(&[(Layout::Sidebar, "Sidebar"), (Layout::Top, "En haut")], &a.layout, |l| Message::Edit(Edit::Layout(l)))
                 ),
                 item(
                     "Largeur de la sidebar",
                     Some("Aussi réglable en tirant sur son bord".into()),
-                    knob_slider(brawzer_settings::Appearance::SIDEBAR_MIN..=brawzer_settings::Appearance::SIDEBAR_MAX, a.sidebar_width, " px", |v| {
-                        Message::Edit(Edit::SidebarWidth(v))
-                    })
+                    slider_control(
+                        brawzer_settings::Appearance::SIDEBAR_MIN..=brawzer_settings::Appearance::SIDEBAR_MAX,
+                        a.sidebar_width,
+                        " px",
+                        |v| Message::Edit(Edit::SidebarWidth(v))
+                    )
                 ),
                 item(
                     "Taille de l'interface",
                     None,
-                    knob_slider(brawzer_settings::Appearance::SCALE_MIN..=brawzer_settings::Appearance::SCALE_MAX, a.ui_scale, " %", |v| {
+                    slider_control(brawzer_settings::Appearance::SCALE_MIN..=brawzer_settings::Appearance::SCALE_MAX, a.ui_scale, " %", |v| {
                         Message::Edit(Edit::UiScale(v))
                     })
                 ),
                 toggle(
                     app,
-                    "Liseré à la couleur du site",
-                    Some("Un trait de 2 px sur l'onglet actif"),
+                    "Teinte du site",
+                    Some("La fenêtre prend la couleur de la page ouverte"),
                     "tint",
                     a.site_tint_line,
                     Edit::TintLine(!a.site_tint_line)
@@ -229,25 +227,27 @@ fn appearance(app: &App) -> Element<'_, Message> {
                 item(
                     "Animations",
                     None,
-                    rocker(&[(Animations::None, "Aucune"), (Animations::Subtle, "Subtiles"), (Animations::Rich, "Riches")], &a.animations, |v| {
+                    segmented(&[(Animations::None, "Aucune"), (Animations::Subtle, "Subtiles"), (Animations::Rich, "Riches")], &a.animations, |v| {
                         Message::Edit(Edit::Animations(v))
                     })
                 ),
             ]
         ),
         group(
-            "Mode sombre forcé",
+            Some("Mode sombre forcé"),
             vec![item(
                 "Appliquer",
                 Some("Ladybird recalcule les couleurs des pages ; un site qui a son propre thème sombre l'affiche".into()),
-                rocker(&[(ForceDark::Never, "Jamais"), (ForceDark::IfMissing, "Si absent"), (ForceDark::Always, "Toujours")], &a.force_dark, |v| {
-                    Message::Edit(Edit::ForceDark(v))
-                })
+                segmented(
+                    &[(ForceDark::Never, "Jamais"), (ForceDark::IfMissing, "Si absent"), (ForceDark::Always, "Toujours")],
+                    &a.force_dark,
+                    |v| Message::Edit(Edit::ForceDark(v))
+                )
             )]
         ),
         planned(&["Intensité du mode sombre (dépend d'un réglage que Ladybird n'expose pas encore)", "Thèmes importables"]),
     ]
-    .spacing(18)
+    .spacing(22)
     .into()
 }
 
@@ -260,7 +260,7 @@ fn tabs(app: &App) -> Element<'_, Message> {
             s.name.clone(),
             Some(sub.into()),
             row![
-                container(Space::new()).width(10).height(10).style(theme::fill(Color::from_rgb8(s.color.0, s.color.1, s.color.2))),
+                dot(Color::from_rgb8(s.color.0, s.color.1, s.color.2), 10.0),
                 switch(app.switch_t(&format!("cookies-{i}"), s.keep_session_cookies), Message::Edit(Edit::SpaceCookies(i, !s.keep_session_cookies)))
             ]
             .spacing(12)
@@ -268,14 +268,11 @@ fn tabs(app: &App) -> Element<'_, Message> {
             .into(),
         ));
     }
-    let mut pins = column![].spacing(4);
-    for url in &app.settings.tabs.pins {
-        pins = pins.push(text(url.clone()).font(MONO).size(12).color(MUTED));
-    }
+    let pins: Vec<Element<'_, Message>> = app.settings.tabs.pins.iter().map(|u| item(u.clone(), None, Space::new().into())).collect();
     column![
         header("Onglets et espaces", "Chaque espace a sa couleur. Un espace éphémère ne garde rien après sa fermeture."),
-        group("Espaces", spaces),
-        group("Panneaux épinglés", vec![container(pins).padding([10, 0]).into()]),
+        group(Some("Espaces"), spaces),
+        group(Some("Panneaux épinglés"), pins),
         planned(&[
             "Séparation complète des cookies entre deux espaces persistants",
             "Aperçu de lien (Maj+clic)",
@@ -284,7 +281,7 @@ fn tabs(app: &App) -> Element<'_, Message> {
             "Mode lecture et Picture-in-Picture",
         ]),
     ]
-    .spacing(18)
+    .spacing(22)
     .into()
 }
 
@@ -292,9 +289,9 @@ fn shield(app: &App) -> Element<'_, Message> {
     let s = &app.settings.shield;
     let cache = crate::blocker::cache();
 
-    let mut groups = vec![
+    let mut sections = vec![
         header("Bouclier", "Bloque les pubs, y compris sur YouTube, et les trackers avant qu'ils ne se chargent."),
-        group("Général", vec![toggle(app, "Activer le bouclier", None, "shield", s.enabled, Edit::ShieldEnabled(!s.enabled))]),
+        group(None, vec![toggle(app, "Activer le bouclier", None, "shield", s.enabled, Edit::ShieldEnabled(!s.enabled))]),
     ];
 
     for category in [Category::Base, Category::UBlock, Category::French, Category::Annoyances] {
@@ -312,7 +309,7 @@ fn shield(app: &App) -> Element<'_, Message> {
                 )
             })
             .collect();
-        groups.push(group(category.label(), rows));
+        sections.push(group(Some(category.label()), rows));
     }
 
     let state = match &app.lists_state {
@@ -323,15 +320,17 @@ fn shield(app: &App) -> Element<'_, Message> {
             format!("{downloaded} liste(s) mise(s) à jour, {} erreur(s) : {}", errors.len(), errors.join(" ; "))
         }
     };
-    groups.push(group(
-        "Listes",
+    sections.push(group(
+        Some("Listes"),
         vec![
             item(
                 "Mettre à jour maintenant",
                 (!state.is_empty()).then_some(state),
-                key(row![icon(Icon::Reload, 14.0, FG), text("Mettre à jour").size(12)].spacing(6).align_y(Vertical::Center))
-                    .on_press_maybe((app.lists_state != ListsState::Updating).then_some(Message::UpdateLists))
-                    .into(),
+                pill_button(
+                    row![icon(Icon::Reload, 14.0, pal().fg), text("Mettre à jour").size(12.5).font(SANS_MEDIUM)].spacing(6).align_y(Vertical::Center),
+                )
+                .on_press_maybe((app.lists_state != ListsState::Updating).then_some(Message::UpdateLists))
+                .into(),
             ),
             toggle(
                 app,
@@ -346,12 +345,12 @@ fn shield(app: &App) -> Element<'_, Message> {
 
     let mut rules = Vec::new();
     for (i, rule) in s.custom_rules.iter().enumerate() {
-        rules.push(item(rule.clone(), None, key(text("Retirer").size(12)).on_press(Message::RemoveRule(i)).into()));
+        rules.push(item(rule.clone(), None, pill_button(text("Retirer").size(12.5).font(SANS_MEDIUM)).on_press(Message::RemoveRule(i)).into()));
     }
     if rules.is_empty() {
         rules.push(item("Aucune règle", Some("Ajoute-en depuis le bouclier d'un site (sélecteur CSS à masquer)".into()), Space::new().into()));
     }
-    groups.push(group("Zappeur : règles personnelles", rules));
+    sections.push(group(Some("Zappeur : règles personnelles"), rules));
 
     // Tableau de bord de la session.
     let st = app.session_stats;
@@ -364,25 +363,25 @@ fn shield(app: &App) -> Element<'_, Message> {
                 stat(st.trackers.to_string(), "trackers"),
                 stat(format!("{:.1}", st.estimated_bytes_saved() as f64 / 1e6).replace('.', ","), "Mo gagnés (estimation)"),
             ]
-            .spacing(24),
+            .spacing(28),
         )
-        .padding([12, 0])
+        .padding([16, 14])
         .into(),
     ];
     for (host, stats) in top.into_iter().take(8) {
         dash.push(item(
             host.clone(),
             Some(format!("{} pubs · {} trackers", stats.ads, stats.trackers)),
-            text(stats.total().to_string()).font(MONO_MEDIUM).color(BRASS).into(),
+            text(stats.total().to_string()).font(SANS_SEMIBOLD).color(pal().accent).into(),
         ));
     }
-    groups.push(group("Tableau de bord (cette session)", dash));
+    sections.push(group(Some("Tableau de bord (cette session)"), dash));
 
-    column(groups).spacing(18).into()
+    column(sections).spacing(22).into()
 }
 
 fn stat<'a>(value: String, label: &'a str) -> Element<'a, Message> {
-    column![text(value).font(MONO_MEDIUM).size(22).color(BRASS), text(label).size(11).color(MUTED)].spacing(2).into()
+    column![text(value).font(SANS_BOLD).size(30), text(label).size(12).color(pal().fg2)].into()
 }
 
 fn privacy(app: &App) -> Element<'_, Message> {
@@ -390,7 +389,7 @@ fn privacy(app: &App) -> Element<'_, Message> {
     column![
         header("Vie privée", "Protections réseau et anti-pistage."),
         group(
-            "Protections",
+            Some("Protections"),
             vec![
                 toggle(
                     app,
@@ -402,7 +401,7 @@ fn privacy(app: &App) -> Element<'_, Message> {
                 ),
                 toggle(
                     app,
-                    "Nettoyage des URL",
+                    "Nettoyage des liens",
                     Some("Retire utm_*, fbclid, gclid… et contourne les redirections de pistage"),
                     "clean",
                     p.clean_urls,
@@ -420,53 +419,50 @@ fn privacy(app: &App) -> Element<'_, Message> {
         ),
         planned(&["Uniformisation de l'écran, des polices et du canvas (en plus de l'identité du navigateur)"]),
     ]
-    .spacing(18)
+    .spacing(22)
     .into()
 }
 
 fn dns(app: &App) -> Element<'_, Message> {
+    let p = pal();
     let d = &app.settings.dns;
-    let mut cards = row![].spacing(0);
-    for (i, preset) in brawzer_privacy::dns::PRESETS.iter().enumerate() {
+    let mut servers = Vec::new();
+    for preset in brawzer_privacy::dns::PRESETS.iter() {
         let selected = d.provider == preset.provider;
-        if i > 0 {
-            cards = cards.push(rule::vertical(1).style(theme::line));
-        }
-        let card = column![
-            row![
-                dot(if selected { BRASS } else { LED_OFF }, 8.0),
-                text(preset.name).font(SANS_SEMIBOLD).size(14).width(Length::Fill),
-                text(preset.tag.to_uppercase()).font(MONO).size(10).color(FAINT)
+        let body = row![
+            column![
+                row![
+                    text(preset.name).size(13.5),
+                    container(text(preset.tag).size(11).font(SANS_MEDIUM).color(p.fg2)).padding([1, 8]).style(theme::round_fill(p.fill, 999.0))
+                ]
+                .spacing(8)
+                .align_y(Vertical::Center),
+                text(preset.description).size(12).color(p.fg2),
+                text(preset.host).font(MONO).size(11.5).color(p.accent),
             ]
-            .spacing(8)
-            .align_y(Vertical::Center),
-            text(format!("{}:853", preset.host)).font(MONO).size(11).color(BRASS),
-            text(preset.description).size(12).color(MUTED),
+            .spacing(3)
+            .width(Length::Fill),
+            container(if selected { Element::from(icon(Icon::Check, 18.0, p.accent)) } else { Space::new().width(18).into() })
+                .padding(Padding { top: 1.0, ..Padding::ZERO }),
         ]
-        .spacing(6);
-        cards = cards.push(
-            button(card)
-                .padding(14)
-                .width(Length::FillPortion(1))
-                .style(move |t, s| {
-                    let mut style = theme::item(false)(t, s);
-                    if selected {
-                        style.background = Some(theme::CHROME_2.into());
-                    }
-                    style.text_color = FG;
-                    style
-                })
-                .on_press(Message::Edit(Edit::DnsProvider(preset.provider.clone()))),
+        .spacing(12);
+        servers.push(
+            button(container(body).padding([11, 14]))
+                .padding(0)
+                .width(Length::Fill)
+                .style(theme::row_button)
+                .on_press(Message::Edit(Edit::DnsProvider(preset.provider.clone())))
+                .into(),
         );
     }
     column![
         header("DNS chiffré", "Chiffre les requêtes DNS pour que ton fournisseur d'accès ne voie pas les sites que tu visites."),
-        group("Général", vec![toggle(app, "Chiffrer le DNS", Some("DNS over TLS, port 853"), "dns", d.encrypted, Edit::DnsEncrypted(!d.encrypted))]),
-        container(cards).style(theme::outlined),
-        text("Descriptions des serveurs dnsforge.de à revérifier sur leur site.").size(11).color(WARN),
+        group(None, vec![toggle(app, "Chiffrer le DNS", Some("DNS over TLS, port 853"), "dns", d.encrypted, Edit::DnsEncrypted(!d.encrypted))]),
+        group(Some("Serveur"), servers),
+        text("Descriptions des serveurs dnsforge.de à revérifier sur leur site.").size(11.5).color(p.fg2),
         planned(&["Serveur DNS personnalisé depuis cette page (possible dès maintenant dans settings.toml)"]),
     ]
-    .spacing(18)
+    .spacing(22)
     .into()
 }
 
@@ -476,7 +472,7 @@ fn proton_pass(app: &App) -> Element<'_, Message> {
     column![
         header("Proton Pass", "Préremplissage des identifiants et des codes 2FA depuis ton coffre Proton Pass."),
         group(
-            "État",
+            Some("État"),
             vec![item(
                 "Proton Pass CLI",
                 Some(if cli {
@@ -484,11 +480,11 @@ fn proton_pass(app: &App) -> Element<'_, Message> {
                 } else {
                     "Non détecté : installe l'outil en ligne de commande de Proton Pass".into()
                 }),
-                dot(if cli { theme::LED } else { LED_OFF }, 8.0)
+                dot(if cli { pal().green } else { pal().fg3 }, 9.0)
             )]
         ),
         group(
-            "Préférences",
+            Some("Préférences"),
             vec![
                 toggle(
                     app,
@@ -503,7 +499,7 @@ fn proton_pass(app: &App) -> Element<'_, Message> {
         ),
         planned(&["Préremplissage dans les pages (demande un accès aux formulaires que le pont avec Ladybird n'a pas encore)"]),
     ]
-    .spacing(18)
+    .spacing(22)
     .into()
 }
 
@@ -511,66 +507,73 @@ fn shortcuts(app: &App) -> Element<'_, Message> {
     let rows = Action::ALL
         .iter()
         .map(|a| {
-            let keys = chord::display(app.settings.shortcuts.get(*a));
-            let mut keycaps = row![].spacing(4);
-            for k in keys {
-                keycaps = keycaps.push(container(text(k).font(MONO_MEDIUM).size(11)).padding([2, 6]).style(theme::readout));
+            let mut caps = row![].spacing(4);
+            for k in chord::display(app.settings.shortcuts.get(*a)) {
+                caps = caps.push(keycap(k));
             }
-            item(a.label(), None, keycaps.into())
+            item(a.label(), None, caps.into())
         })
         .collect();
     column![
         header("Raccourcis", "Modifiables dans settings.toml, section [shortcuts]."),
-        group("Clavier", rows),
+        group(None, rows),
         planned(&["Modification des raccourcis depuis cette page", "Mode Vim"]),
     ]
-    .spacing(18)
+    .spacing(22)
     .into()
 }
 
 fn updates(app: &App) -> Element<'_, Message> {
     let u = &app.settings.updates;
+    let white = Color::WHITE;
     let (status, action): (String, Element<'_, Message>) = match &app.update_state {
-        UpdateState::Idle => ("Pas encore vérifié".into(), key(text("Vérifier").size(12)).on_press(Message::CheckUpdates).into()),
-        UpdateState::Checking => ("Vérification…".into(), key(text("Vérifier").size(12)).into()),
-        UpdateState::UpToDate => ("Brawzer et Ladybird sont à jour".into(), key(text("Vérifier").size(12)).on_press(Message::CheckUpdates).into()),
+        UpdateState::Idle => {
+            ("Pas encore vérifié".into(), pill_button(text("Vérifier").size(12.5).font(SANS_MEDIUM)).on_press(Message::CheckUpdates).into())
+        }
+        UpdateState::Checking => ("Vérification…".into(), pill_button(text("Vérifier").size(12.5).font(SANS_MEDIUM)).into()),
+        UpdateState::UpToDate => (
+            "Brawzer et Ladybird sont à jour".into(),
+            pill_button(text("Vérifier").size(12.5).font(SANS_MEDIUM)).on_press(Message::CheckUpdates).into(),
+        ),
         UpdateState::Available { version, ladybird, date } => (
             format!(
                 "Disponible : Brawzer {version}{} ({date})",
                 ladybird.as_ref().map(|l| format!(" · Ladybird {}", &l[..l.len().min(9)])).unwrap_or_default()
             ),
-            key_brass(
-                row![icon(Icon::Download, 14.0, Color::from_rgb8(0x2a, 0x1f, 0x0c)), text("Mettre à jour").size(12)]
-                    .spacing(6)
-                    .align_y(Vertical::Center),
+            accent_button(
+                row![icon(Icon::Download, 14.0, white), text("Mettre à jour").size(12.5).font(SANS_MEDIUM)].spacing(6).align_y(Vertical::Center),
             )
             .on_press(Message::InstallUpdate)
             .into(),
         ),
-        UpdateState::Installing => ("Téléchargement et vérification…".into(), key_brass(text("Mise à jour…").size(12)).into()),
+        UpdateState::Installing => {
+            ("Téléchargement et vérification…".into(), accent_button(text("Mise à jour…").size(12.5).font(SANS_MEDIUM)).into())
+        }
         UpdateState::Installed { version } => (
             format!("Brawzer {version} est installé. Redémarre pour l'utiliser."),
-            key_brass(text("Redémarrer").size(12)).on_press(Message::Restart).into(),
+            accent_button(text("Redémarrer").size(12.5).font(SANS_MEDIUM)).on_press(Message::Restart).into(),
         ),
-        UpdateState::Failed(e) => (format!("Échec : {e}"), key(text("Réessayer").size(12)).on_press(Message::CheckUpdates).into()),
+        UpdateState::Failed(e) => {
+            (format!("Échec : {e}"), pill_button(text("Réessayer").size(12.5).font(SANS_MEDIUM)).on_press(Message::CheckUpdates).into())
+        }
     };
     let installed =
         format!("Brawzer {} · Ladybird {} · moteur : {}", brawzer_updater::CURRENT_VERSION, brawzer_updater::LADYBIRD_COMMIT, app.engine.name());
     column![
-        header("Mises à jour", "Brawzer et le moteur Ladybird sont compilés ensemble par la CI, publiés sur GitHub et vérifiés avant installation."),
-        group("Version", vec![item(installed, Some(status), action)]),
+        header("Mises à jour", "Brawzer et le moteur Ladybird sont compilés ensemble, publiés sur GitHub et vérifiés avant installation."),
+        group(None, vec![item(installed, Some(status), action)]),
         group(
-            "Préférences",
+            Some("Préférences"),
             vec![
                 toggle(app, "Vérifier automatiquement", Some("Au démarrage"), "autoupdate", u.auto_check, Edit::AutoCheckUpdates(!u.auto_check)),
                 item(
                     "Canal",
                     Some("Nightly : le Ladybird le plus récent, moins testé".into()),
-                    rocker(&[(Channel::Stable, "Testé"), (Channel::Nightly, "Nightly")], &u.channel, |c| Message::Edit(Edit::Channel(c)))
+                    segmented(&[(Channel::Stable, "Testé"), (Channel::Nightly, "Nightly")], &u.channel, |c| Message::Edit(Edit::Channel(c)))
                 ),
             ]
         ),
     ]
-    .spacing(18)
+    .spacing(22)
     .into()
 }

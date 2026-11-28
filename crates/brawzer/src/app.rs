@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use brawzer_engine::{Engine, Event, KeyEvent, Modifiers as EngineModifiers, MouseButton, MouseEvent, MouseKind, ViewId};
-use brawzer_settings::{Action, Animations, Channel, DnsProvider, ForceDark, Layout, SearchEngine, Settings, Space};
+use brawzer_settings::{Action, Animations, Channel, DnsProvider, ForceDark, Layout, SearchEngine, Settings, Space, Theme as ThemeSetting};
 use brawzer_shield::{BlockedKind, Classifier, Stats};
 use iced::futures::channel::mpsc;
 use iced::futures::{Stream, StreamExt};
@@ -194,6 +194,8 @@ pub struct App {
     pub session_stats: Stats,
     pub site_stats: HashMap<String, Stats>,
     pub window_scale: f32,
+    /// Le système est en thème sombre (utile quand le réglage est « Système »).
+    pub system_dark: bool,
     pub page_size: Size,
     pub cursor: Point,
     pub buttons: i32,
@@ -243,6 +245,7 @@ pub enum Message {
     MouseMoved(Point),
     MouseReleased,
     WindowScale(f32),
+    SystemTheme(iced::theme::Mode),
     Tick,
     // Réglages
     Edit(Edit),
@@ -268,6 +271,7 @@ pub enum Edit {
     SidebarWidth(u32),
     UiScale(u32),
     TintLine(bool),
+    Theme(ThemeSetting),
     Animations(Animations),
     ForceDark(ForceDark),
     SpaceCookies(usize, bool),
@@ -398,6 +402,7 @@ impl App {
             session_stats: Stats::default(),
             site_stats: HashMap::new(),
             window_scale: 1.0,
+            system_dark: false,
             page_size: Size::new(1024.0, 700.0),
             cursor: Point::ORIGIN,
             buttons: 0,
@@ -413,8 +418,10 @@ impl App {
             app.spaces.push(SpaceState { tabs: Vec::new(), active: 0, closed: Vec::new() });
         }
 
+        app.apply_theme();
         let mut tasks = vec![
             window::latest().and_then(window::scale_factor).map(Message::WindowScale),
+            iced::system::theme().map(Message::SystemTheme),
             Task::perform(async { tokio::task::spawn_blocking(blocker::classifier).await.expect("classifier") }, Message::ClassifierReady),
         ];
         if app.settings.shield.enabled && app.settings.shield.auto_update_lists {
@@ -432,7 +439,8 @@ impl App {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        let mut subs = vec![Subscription::run(engine_events), iced::event::listen_with(ui_events)];
+        let mut subs =
+            vec![Subscription::run(engine_events), iced::event::listen_with(ui_events), iced::system::theme_changes().map(Message::SystemTheme)];
         if self.is_animating() {
             subs.push(window::frames().map(|_| Message::Tick));
         }
@@ -447,6 +455,18 @@ impl App {
         self.space_slide.is_animating(now)
             || self.switches.values().any(|a| a.is_animating(now))
             || self.spaces.iter().flat_map(|s| &s.tabs).any(|t| t.shown.is_animating(now))
+    }
+
+    // ----- Thème -----
+
+    /// Applique le thème choisi (ou celui du système) à l'interface.
+    pub fn apply_theme(&self) {
+        let dark = match self.settings.appearance.theme {
+            ThemeSetting::System => self.system_dark,
+            ThemeSetting::Light => false,
+            ThemeSetting::Dark => true,
+        };
+        crate::ui::theme::set_dark(dark);
     }
 
     // ----- Accès -----
@@ -660,6 +680,7 @@ impl App {
             Edit::SidebarWidth(w) => s.appearance.sidebar_width = w,
             Edit::UiScale(v) => s.appearance.ui_scale = v,
             Edit::TintLine(v) => s.appearance.site_tint_line = v,
+            Edit::Theme(t) => s.appearance.theme = t,
             Edit::Animations(v) => s.appearance.animations = v,
             Edit::ForceDark(v) => {
                 s.appearance.force_dark = v;
@@ -718,6 +739,7 @@ impl App {
             }
         }
         self.restart_needed |= needs_restart;
+        self.apply_theme();
         self.settings.appearance.clamp();
         self.save_settings();
         Task::none()
@@ -1220,6 +1242,10 @@ impl App {
             }
             Message::PageExit => self.send_mouse(MouseKind::Leave, MouseButton::None, (0.0, 0.0)),
             Message::Keyboard(e) => return self.on_keyboard(e),
+            Message::SystemTheme(mode) => {
+                self.system_dark = mode == iced::theme::Mode::Dark;
+                self.apply_theme();
+            }
             Message::WindowScale(s) => {
                 self.window_scale = s;
                 return Task::done(Message::PageResized(self.page_size));
@@ -1376,7 +1402,7 @@ pub fn site_tint(host: &str) -> iced::Color {
         ("reddit.com", 0xff5700),
     ];
     if host.is_empty() {
-        return crate::ui::theme::BRASS;
+        return crate::ui::theme::pal().accent;
     }
     if let Some((_, c)) = KNOWN.iter().find(|(h, _)| host == *h || host.ends_with(&format!(".{h}"))) {
         return iced::Color::from_rgb8((c >> 16) as u8, (c >> 8) as u8, *c as u8);

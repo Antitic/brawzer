@@ -96,12 +96,13 @@ impl SearchEngine {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
+    pub theme: Theme,
     pub layout: Layout,
     /// Largeur de la sidebar, en pixels logiques.
     pub sidebar_width: u32,
     /// Taille de l'interface, en pourcents.
     pub ui_scale: u32,
-    /// Liseré à la couleur du site sous l'onglet actif.
+    /// La fenêtre prend la teinte du site ouvert.
     pub site_tint_line: bool,
     pub animations: Animations,
     pub force_dark: ForceDark,
@@ -110,7 +111,7 @@ pub struct Appearance {
 }
 
 impl Appearance {
-    pub const SIDEBAR_MIN: u32 = 180;
+    pub const SIDEBAR_MIN: u32 = 200;
     pub const SIDEBAR_MAX: u32 = 420;
     pub const SCALE_MIN: u32 = 80;
     pub const SCALE_MAX: u32 = 130;
@@ -126,8 +127,9 @@ impl Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
+            theme: Theme::System,
             layout: Layout::Sidebar,
-            sidebar_width: 240,
+            sidebar_width: 252,
             ui_scale: 100,
             site_tint_line: true,
             animations: Animations::Rich,
@@ -135,6 +137,16 @@ impl Default for Appearance {
             dark_intensity: 70,
         }
     }
+}
+
+/// Thème de l'interface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Theme {
+    /// Suit le thème du système.
+    System,
+    Light,
+    Dark,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,8 +194,8 @@ impl Default for Tabs {
     fn default() -> Self {
         Self {
             spaces: vec![
-                Space { name: "Perso".into(), color: Rgb(0xe2, 0x79, 0x9e), keep_session_cookies: true },
-                Space { name: "Dev".into(), color: Rgb(0x6f, 0xb6, 0xe8), keep_session_cookies: false },
+                Space { name: "Perso".into(), color: Rgb(0xff, 0x37, 0x5f), keep_session_cookies: true },
+                Space { name: "Dev".into(), color: Rgb(0x0a, 0x84, 0xff), keep_session_cookies: false },
             ],
             pins: vec!["https://mail.proton.me/".into(), "https://calendar.proton.me/".into()],
             link_preview: true,
@@ -520,6 +532,7 @@ mod tests {
         let path = dir.path().join("sub/settings.toml");
         let mut s = Settings::default();
         s.appearance.layout = Layout::Top;
+        s.appearance.theme = Theme::Dark;
         s.dns.provider = DnsProvider::DnsforgeHard;
         s.shield.lists.insert("easylist".into(), false);
         s.shortcuts.0.insert(Action::ZenMode, "Alt+Z".into());

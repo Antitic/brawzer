@@ -29,6 +29,7 @@ pub enum Icon {
     Zap,
     Chart,
     Pin,
+    Check,
 }
 
 fn path(icon: Icon) -> &'static str {
@@ -57,6 +58,7 @@ fn path(icon: Icon) -> &'static str {
         Icon::Download => r#"<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5"/><path d="M2.5 11.5v2h11v-2"/>"#,
         Icon::Zap => r#"<rect x="3" y="3" width="10" height="10" rx="1" stroke-dasharray="2 2"/><path d="m6 6 4 4M10 6l-4 4"/>"#,
         Icon::Chart => r#"<path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5"/>"#,
+        Icon::Check => r#"<path d="m3.5 8.5 3 3 6-7"/>"#,
         Icon::Pin => r#"<path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14"/>"#,
     }
 }
