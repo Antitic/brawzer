@@ -85,6 +85,9 @@ extern "C" fn on_frame(user: *mut c_void, view: u64, bgra: *const u8, width: i32
     // SAFETY: le pont garantit `height` lignes de `stride` octets, valables pendant l'appel.
     let src = unsafe { std::slice::from_raw_parts(bgra, stride * h) };
     let uniform = is_uniform(src, stride, w, h);
+    if std::env::var_os("BRZ_DEBUG_FRAMES").is_some() {
+        eprintln!("FRAME view={view} {w}x{h} uniform={uniform} first={:?}", &src[..4]);
+    }
     let mut rgba = Vec::with_capacity(w * h * 4);
     for row in src.chunks_exact(stride) {
         for [b, g, r, _] in row[..w * 4].as_chunks::<4>().0 {
