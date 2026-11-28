@@ -1,6 +1,6 @@
 # Brawzer 0.1.0 (Linux x86_64)
 
-GitHub limite les fichiers à 100 Mo : l'archive est découpée en deux parties.
+GitHub limite les fichiers à 100 Mo : l'archive est découpée en plusieurs parties.
 
 ```bash
 cat brawzer-0.1.0-linux-x86_64.tar.gz.part* > brawzer-0.1.0-linux-x86_64.tar.gz
