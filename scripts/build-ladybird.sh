@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compile Ladybird (preset Release, sans infos de débogage) avec le pont de Brawzer dans son
+# Compile Ladybird (preset Release, sans infos de débogage, comme la CI de Ladybird) avec le pont de Brawzer dans son
 # arbre de build, puis installe le tout dans un préfixe.
 #
 #   CC=clang CXX=clang++ scripts/build-ladybird.sh [préfixe]      (défaut : dist/ladybird)
@@ -33,28 +33,19 @@ export BRAWZER_BRIDGE_DIR="$ROOT/crates/engine/bridge"
 
 cd "$LADYBIRD"
 export LADYBIRD_SOURCE_DIR="$LADYBIRD"
-PYTHON=python3
-if bin="$(python3 Meta/Utils/python_environment.py --print-bin 2>/dev/null)" && [[ -x "$bin/python3" ]]; then
-    PYTHON="$bin/python3"
-fi
+PYBIN="$(python3 Meta/Utils/python_environment.py --print-bin | tr -d '\r')"
 
-# 1. Dépendances vcpkg (comme `ladybird.py build`, mais sans configurer : on le fait nous-mêmes).
-"$PYTHON" Meta/ladybird.py deps --preset Release --cc "$CC" --cxx "$CXX"
+# 1. vcpkg (la commande `vcpkg` de ladybird.py, qui fonctionne aussi en root, comme dans la CI
+#    de Ladybird). Les dépendances sont ensuite compilées par CMake à la configuration.
+python3 Meta/ladybird.py vcpkg --preset Release
 
-# 2. Configuration : les mêmes options que ladybird.py, sans infos de débogage ni tests.
-case "$(uname -m)" in
-    x86_64) TRIPLET=x64-linux-dynamic ;;
-    aarch64) TRIPLET=arm64-linux-dynamic ;;
-    *) echo "architecture non prise en charge : $(uname -m)" >&2; exit 1 ;;
-esac
+# 2. Configuration : preset Release, mais sans infos de débogage.
 BUILD="$LADYBIRD/Build/release"
 if [[ ! -f "$BUILD/build.ninja" ]]; then
     cmake --preset Release -S "$LADYBIRD" -B "$BUILD" \
+        -DPython3_EXECUTABLE="$PYBIN/python" \
         -DCMAKE_C_COMPILER="$CC" \
         -DCMAKE_CXX_COMPILER="$CXX" \
-        -DVCPKG_MANIFEST_INSTALL=OFF \
-        -DVCPKG_TARGET_TRIPLET="$TRIPLET" \
-        -DVCPKG_HOST_TRIPLET="$TRIPLET" \
         -DCMAKE_BUILD_TYPE=Release \
         -DLADYBIRD_BASELINE_CPU_TARGET=ON \
         -DBUILD_TESTING=OFF
