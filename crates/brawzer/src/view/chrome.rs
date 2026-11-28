@@ -42,6 +42,19 @@ pub fn favicon<'a>(tab: &Tab, size: f32) -> Element<'a, Message> {
     container(glyph).center(size).style(theme::round_fill(bg, size * 0.3)).into()
 }
 
+/// Bouton « nouveau circuit », visible seulement quand le navigateur est connecté par Tor.
+fn tor_button(app: &App) -> Element<'_, Message> {
+    if !matches!(app.tor_status, Some(crate::tor::Status::Connected)) {
+        return Space::new().into();
+    }
+    iced::widget::tooltip(
+        button(icon(Icon::Circuit, 17.0, Color::from_rgb8(0x9b, 0x6b, 0xc4))).padding([6, 6]).style(theme::flat).on_press(Message::TorNewCircuit),
+        text("Nouveau circuit Tor").size(12),
+        iced::widget::tooltip::Position::Bottom,
+    )
+    .into()
+}
+
 fn shield_button(app: &App) -> Element<'_, Message> {
     let count = app.current().map_or(0, |t| t.stats.total());
     let badge: Element<'_, Message> = if count > 0 {
@@ -181,6 +194,7 @@ pub fn top(app: &App) -> Element<'_, Message> {
     let toolbar = row![
         nav_buttons(app),
         container(container(address_field(app, 32.0)).max_width(560)).width(Length::Fill).center_x(Length::Fill),
+        tor_button(app),
         shield_button(app),
         icon_button(Icon::More, Message::OpenUrl(crate::app::SETTINGS_URL.into())),
     ]
@@ -230,7 +244,7 @@ pub fn sidebar(app: &App) -> Element<'_, Message> {
     let now = Instant::now();
 
     let nav =
-        row![nav_buttons(app), space::horizontal(), shield_button(app), icon_button(Icon::More, Message::OpenUrl(crate::app::SETTINGS_URL.into()))]
+        row![nav_buttons(app), space::horizontal(), tor_button(app), shield_button(app), icon_button(Icon::More, Message::OpenUrl(crate::app::SETTINGS_URL.into()))]
             .align_y(Vertical::Center)
             .padding([0, 8]);
 

@@ -22,6 +22,10 @@
 - Onglets de navigation privée (Ctrl+Maj+P), jamais restaurés.
 - Page `about:snowflakes` : proxy Snowflake via `snowflake-proxy`.
 
+- Tor intégré (Arti) : tout le navigateur par Tor (about:tor), ponts obfs4/meek/webtunnel/Snowflake au choix, bouton « nouveau circuit » visible seulement quand Tor est connecté. Pas encore testé contre le vrai réseau Tor (réseau bloqué dans l'environnement de développement).
+- Historique de navigation (about:history), jamais alimenté par les onglets privés.
+- Réglage « Pages about: » : liste de toutes les pages about: et noms personnalisés.
+
 ## Suite
 
 Chaque point dépend parfois d'une fonction que Ladybird n'expose pas encore au processus de

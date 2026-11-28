@@ -24,5 +24,9 @@ env_logger = "0.11"
 serde.workspace = true
 serde_json.workspace = true
 directories.workspace = true
-tokio = { version = "1", features = ["rt"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 semver = "1"
+arti-client = { version = "0.48", default-features = false, features = ["tokio", "rustls", "compression", "bridge-client", "pt-client"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+futures = "0.3"
+tor-rtcompat = { version = "0.48", features = ["tokio"] }

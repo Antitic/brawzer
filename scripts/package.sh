@@ -24,6 +24,9 @@ SNOWFLAKE="${SNOWFLAKE_PROXY:-dist/snowflake/snowflake-proxy}"
 if [[ -f "$SNOWFLAKE" ]]; then
     mkdir -p "$STAGE/libexec"
     install -m 755 "$SNOWFLAKE" "$STAGE/libexec/snowflake-proxy"
+    for pt in snowflake-client lyrebird; do
+        [[ -f "$(dirname "$SNOWFLAKE")/$pt" ]] && install -m 755 "$(dirname "$SNOWFLAKE")/$pt" "$STAGE/libexec/$pt"
+    done
 fi
 rm -rf "$STAGE/include" "$STAGE/lib/cmake" "$STAGE"/share/Lagom/*.cmake "$STAGE/bin/js" "$STAGE/bin/wasm"
 

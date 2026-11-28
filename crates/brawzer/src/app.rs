@@ -110,10 +110,13 @@ pub enum Section {
     Shortcuts,
     Updates,
     Snowflakes,
+    Tor,
+    History,
+    AboutPages,
 }
 
 impl Section {
-    pub const ALL: [Section; 10] = [
+    pub const ALL: [Section; 13] = [
         Section::General,
         Section::Appearance,
         Section::Tabs,
@@ -122,7 +125,10 @@ impl Section {
         Section::Dns,
         Section::ProtonPass,
         Section::Shortcuts,
+        Section::History,
+        Section::Tor,
         Section::Snowflakes,
+        Section::AboutPages,
         Section::Updates,
     ];
 
@@ -138,12 +144,18 @@ impl Section {
             Section::Shortcuts => "Raccourcis",
             Section::Updates => "Mises à jour",
             Section::Snowflakes => "Snowflakes",
+            Section::Tor => "Tor",
+            Section::History => "Historique",
+            Section::AboutPages => "Pages about:",
         }
     }
 
     /// Mots qui mènent à cette section depuis la recherche des réglages.
     fn keywords(self) -> &'static [&'static str] {
         match self {
+            Section::History => &["historique", "history", "visité", "récent", "effacer"],
+            Section::Tor => &["tor", "oignon", "onion", "pont", "bridge", "anonyme", "circuit", "obfs4"],
+            Section::AboutPages => &["about", "page", "adresse", "renommer", "alias"],
             Section::Snowflakes => &["snowflake", "tor", "proxy", "censure", "bénévole"],
             Section::General => &["recherche", "moteur", "session", "téléchargement", "telechargement", "démarrage"],
             Section::Appearance => &["sombre", "dark", "thème", "theme", "largeur", "sidebar", "taille", "animation", "disposition", "couleur"],
@@ -237,6 +249,11 @@ pub struct App {
     pub snowflake_running: bool,
     pub snowflake_summary: Option<String>,
     pub snowflake_error: Option<String>,
+    pub history: Vec<crate::history::Entry>,
+    pub history_query: String,
+    pub tor_status: Option<crate::tor::Status>,
+    pub tor_circuits: u32,
+    pub bridges_content: iced::widget::text_editor::Content,
     pub cursor: Point,
     /// Panneau qui reçoit la souris et le clavier : 0 la page, 1 le second panneau.
     pub pane: u8,
@@ -285,6 +302,12 @@ pub enum Message {
     CancelDownload(usize),
     NewPrivateTab,
     SnowflakeTick,
+    TorTick,
+    HistoryQuery(String),
+    ClearHistory,
+    TorNewCircuit,
+    BridgesAction(iced::widget::text_editor::Action),
+    AboutName(String, String),
     NoticeDismiss,
     NoticeFill(usize),
     NoticeSave,
@@ -337,6 +360,8 @@ pub enum Edit {
     UiScale(u32),
     DarkIntensity(u32),
     SnowflakeEnabled(bool),
+    TorEnabled(bool),
+    TorBridges(bool),
     TintLine(bool),
     WindowButtons(bool),
     Theme(ThemeSetting),
@@ -367,6 +392,8 @@ impl Edit {
         let (key, on) = match self {
             Edit::TintLine(v) => ("tint".to_owned(), *v),
             Edit::SnowflakeEnabled(v) => ("snowflake".to_owned(), *v),
+            Edit::TorEnabled(v) => ("tor".to_owned(), *v),
+            Edit::TorBridges(v) => ("tor-bridges".to_owned(), *v),
             Edit::WindowButtons(v) => ("winbtn".to_owned(), *v),
             Edit::SpaceCookies(i, v) => (format!("cookies-{i}"), *v),
             Edit::RestoreSession(v) => ("restore".into(), *v),
@@ -397,7 +424,10 @@ pub fn start_engine(settings: &Settings) -> Arc<dyn Engine> {
     let (tx, rx) = mpsc::unbounded();
     EVENTS.get_or_init(|| Mutex::new(None)).lock().expect("canal du moteur").replace(rx);
     let mut args = blocker::ladybird_args(settings);
-    args.extend(brawzer_privacy::dns::ladybird_args(&settings.dns));
+    // Avec Tor, les noms sont résolus par le réseau Tor (socks5h) : pas de DNS à part.
+    if !settings.tor.enabled {
+        args.extend(brawzer_privacy::dns::ladybird_args(&settings.dns));
+    }
     args.extend(brawzer_privacy::fingerprint::ladybird_args(settings.privacy.anti_fingerprinting));
     log::info!("options Ladybird : {args:?}");
     brawzer_engine::start(
@@ -453,6 +483,7 @@ fn new_tab_model(view: Option<ViewId>, url: &str, now: Instant) -> Tab {
 impl App {
     pub fn boot(settings: Settings, settings_path: PathBuf, engine: Arc<dyn Engine>) -> (Self, Task<Message>) {
         let session = settings.general.restore_session.then(Session::load).flatten();
+        let settings_bridges = settings.tor.bridges.clone();
         let mut app = App {
             pins: settings.tabs.pins.iter().map(|_| None).collect(),
             spaces: Vec::new(),
@@ -488,6 +519,11 @@ impl App {
             snowflake_running: false,
             snowflake_summary: None,
             snowflake_error: None,
+            history: crate::history::load(),
+            history_query: String::new(),
+            tor_status: None,
+            tor_circuits: 0,
+            bridges_content: iced::widget::text_editor::Content::with_text(&settings_bridges),
             downloads: Default::default(),
             shift: false,
             split_size: Size::new(512.0, 700.0),
@@ -534,6 +570,9 @@ impl App {
             vec![Subscription::run(engine_events), iced::event::listen_with(ui_events), iced::system::theme_changes().map(Message::SystemTheme)];
         if self.downloads.active() {
             subs.push(iced::time::every(std::time::Duration::from_millis(400)).map(|_| Message::Tick));
+        }
+        if crate::tor::get().is_some() {
+            subs.push(iced::time::every(std::time::Duration::from_secs(2)).map(|_| Message::TorTick));
         }
         if self.settings.snowflake.enabled {
             subs.push(iced::time::every(std::time::Duration::from_secs(3)).map(|_| Message::SnowflakeTick));
@@ -722,6 +761,12 @@ impl App {
 
     fn open_target(&mut self, target: Target, new_tab: bool) {
         let url = target.as_str().to_owned();
+        if url.ends_with("#history") {
+            self.section = Section::History;
+        }
+        if url.ends_with("#tor") {
+            self.section = Section::Tor;
+        }
         if url.ends_with("#snowflakes") {
             self.section = Section::Snowflakes;
         }
@@ -923,6 +968,14 @@ impl App {
             Edit::DarkIntensity(v) => s.appearance.dark_intensity = v.min(100) as u8,
             Edit::TintLine(v) => s.appearance.site_tint_line = v,
             Edit::SnowflakeEnabled(v) => s.snowflake.enabled = v,
+            Edit::TorEnabled(v) => {
+                s.tor.enabled = v;
+                needs_restart = true;
+            }
+            Edit::TorBridges(v) => {
+                s.tor.use_bridges = v;
+                needs_restart = true;
+            }
             Edit::WindowButtons(v) => s.appearance.custom_window_buttons = v,
             Edit::Theme(t) => s.appearance.theme = t,
             Edit::Animations(v) => s.appearance.animations = v,
@@ -995,7 +1048,8 @@ impl App {
         let q = self.palette_query.trim();
         let mut out = Vec::new();
         let engine = &self.settings.general.search_engine;
-        if let Some(target) = omnibox::resolve(q, engine, self.settings.privacy.https_only, self.settings.privacy.clean_urls) {
+        let mapped = omnibox::map_about(q, &self.settings.about_names);
+        if let Some(target) = omnibox::resolve(&mapped, engine, self.settings.privacy.https_only, self.settings.privacy.clean_urls) {
             let url = target.as_str().to_owned();
             let (label, detail) = if url == omnibox::search_url(engine, q) {
                 (format!("Rechercher « {q} » sur {}", engine.name()), "Entrée")
@@ -1191,6 +1245,15 @@ impl App {
                 if let Some(tab) = self.tab_mut(view) {
                     tab.loading = false;
                     tab.url = url.clone();
+                }
+                if url.starts_with("http") && self.tab_mut(view).is_some_and(|t| !t.private) && self.history.last().is_none_or(|e| e.url != url) {
+                    let title = self.tab_mut(view).map(|t| t.title.clone()).unwrap_or_default();
+                    let entry = crate::history::Entry { url: url.clone(), title, time: crate::history::now() };
+                    crate::history::append(&entry);
+                    self.history.push(entry);
+                    if self.history.len() > 10_000 {
+                        self.history.remove(0);
+                    }
                 }
                 self.engine.run_javascript(view, crate::pagejs::APPLY_ZAPS);
                 if self.settings.proton_pass.autofill {
@@ -1486,7 +1549,7 @@ impl App {
             Message::AddressSubmit => {
                 if let Some(text) = self.address.take()
                     && let Some(target) = omnibox::resolve(
-                        &text,
+                        &omnibox::map_about(&text, &self.settings.about_names),
                         &self.settings.general.search_engine,
                         self.settings.privacy.https_only,
                         self.settings.privacy.clean_urls,
@@ -1629,6 +1692,42 @@ impl App {
                 if !self.snowflake_running && self.snowflake_error.is_none() {
                     self.snowflake_error = self.snowflake.last_line();
                 }
+            }
+            Message::HistoryQuery(q) => self.history_query = q,
+            Message::ClearHistory => {
+                self.history.clear();
+                crate::history::clear();
+            }
+            Message::TorTick => {
+                if let Some(t) = crate::tor::get() {
+                    self.tor_status = Some(t.status());
+                    self.tor_circuits = t.circuits();
+                }
+            }
+            Message::TorNewCircuit => {
+                if let Some(t) = crate::tor::get() {
+                    t.new_circuit();
+                    self.tor_circuits = t.circuits();
+                    return Task::done(Message::Reload);
+                }
+            }
+            Message::BridgesAction(action) => {
+                let edit = action.is_edit();
+                self.bridges_content.perform(action);
+                if edit {
+                    self.settings.tor.bridges = self.bridges_content.text();
+                    self.restart_needed = true;
+                    self.save_settings();
+                }
+            }
+            Message::AboutName(id, name) => {
+                let name = name.trim().trim_start_matches("about:").to_ascii_lowercase();
+                if name.is_empty() {
+                    self.settings.about_names.remove(&id);
+                } else {
+                    self.settings.about_names.insert(id, name);
+                }
+                self.save_settings();
             }
             Message::NoticeDismiss => self.notice = None,
             Message::NoticeFill(i) => {

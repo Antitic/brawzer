@@ -34,6 +34,9 @@ pub struct Settings {
     pub dns: Dns,
     pub proton_pass: ProtonPass,
     pub snowflake: SnowflakeSettings,
+    pub tor: TorSettings,
+    /// Nom personnalisé des pages `about:` (identifiant de la page → nom).
+    pub about_names: BTreeMap<String, String>,
     pub shortcuts: Shortcuts,
     pub updates: Updates,
     /// Réglages propres à un site, indexés par nom d'hôte.
@@ -323,6 +326,18 @@ pub enum DnsProvider {
     DnsforgeClean,
     DnsforgeHard,
     Custom { host: String, port: u16 },
+}
+
+// ---------- Tor ----------
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TorSettings {
+    /// Tout le navigateur passe par Tor (au démarrage suivant).
+    pub enabled: bool,
+    pub use_bridges: bool,
+    /// Ponts, un par ligne, comme sur bridges.torproject.org.
+    pub bridges: String,
 }
 
 // ---------- Snowflake ----------

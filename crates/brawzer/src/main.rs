@@ -4,11 +4,13 @@ mod app;
 mod blocker;
 mod chord;
 mod downloads;
+mod history;
 mod omnibox;
 mod pass;
 mod pagejs;
 mod session;
 mod snowflake;
+mod tor;
 mod ui;
 mod view;
 
@@ -23,9 +25,21 @@ fn main() -> iced::Result {
         Settings::default()
     });
 
+    // Tor passe en premier : le moteur doit trouver son proxy dans l'environnement à son démarrage.
+    if settings.tor.enabled {
+        let bridges = if settings.tor.use_bridges { tor::bridge_lines(&settings.tor.bridges) } else { Vec::new() };
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+        let data = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
+        if let Err(e) = tor::start_global(&data.join("brawzer/tor"), bridges) {
+            // Jamais de repli sans Tor : on s'arrête plutôt que de naviguer à découvert.
+            eprintln!("Brawzer : Tor est activé mais n'a pas pu démarrer : {e}\nCorrige la section Tor de settings.toml (tor.enabled = false pour désactiver).");
+            std::process::exit(1);
+        }
+    }
+
     // Premier lancement : on télécharge les listes avant de démarrer le moteur, pour que le
     // bouclier soit actif dès la première page.
-    if settings.shield.enabled && blocker::nothing_cached(&settings) {
+    if settings.shield.enabled && !settings.tor.enabled && blocker::nothing_cached(&settings) {
         log::info!("premier lancement : téléchargement des listes de filtres…");
         let (n, errors) = blocker::update_lists(&settings, true);
         log::info!("{n} liste(s) téléchargée(s), {} erreur(s)", errors.len());

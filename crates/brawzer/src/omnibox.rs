@@ -19,6 +19,45 @@ pub const BANGS: &[(&str, &str, &str)] = &[
     ("wr", "WordReference", "https://www.wordreference.com/fren/{q}"),
 ];
 
+/// Une page `about:` connue de Brawzer ou de Ladybird.
+pub struct AboutPage {
+    pub id: &'static str,
+    pub default_name: &'static str,
+    pub target: &'static str,
+    pub label: &'static str,
+}
+
+pub const ABOUT_PAGES: [AboutPage; 7] = [
+    AboutPage { id: "settings", default_name: "settings", target: "about:settings", label: "Réglages de Brawzer" },
+    AboutPage { id: "tor", default_name: "tor", target: "about:settings#tor", label: "Tor : connexion, ponts" },
+    AboutPage { id: "snowflakes", default_name: "snowflakes", target: "about:settings#snowflakes", label: "Proxy Snowflake" },
+    AboutPage { id: "blank", default_name: "blank", target: "about:blank", label: "Page vide" },
+    AboutPage { id: "history", default_name: "history", target: "about:settings#history", label: "Historique de navigation" },
+    AboutPage { id: "support", default_name: "support", target: "about:support", label: "Informations techniques (Ladybird)" },
+    AboutPage { id: "about", default_name: "about", target: "about:about", label: "Liste des pages about: (Ladybird)" },
+];
+
+/// Applique les noms personnalisés : `about:perso` mène à la page renommée, et l'ancien nom d'une page
+/// renommée ne mène plus nulle part. Rend l'entrée telle quelle si elle ne concerne aucune page.
+pub fn map_about(input: &str, names: &std::collections::BTreeMap<String, String>) -> String {
+    let trimmed = input.trim();
+    let Some(rest) = trimmed.get(..6).filter(|p| p.eq_ignore_ascii_case("about:")).map(|_| &trimmed[6..]) else {
+        return input.to_owned();
+    };
+    let (name, fragment) = rest.split_once('#').map_or((rest, ""), |(n, f)| (n, f));
+    let name = name.to_ascii_lowercase();
+    for page in &ABOUT_PAGES {
+        let custom = names.get(page.id).filter(|n| !n.is_empty());
+        if custom.is_some_and(|c| c.eq_ignore_ascii_case(&name)) {
+            return page.target.to_owned();
+        }
+        if custom.is_some() && page.default_name == name {
+            return format!("about:{name}-renomme{}", if fragment.is_empty() { String::new() } else { format!("#{fragment}") });
+        }
+    }
+    input.to_owned()
+}
+
 /// Préfixe interne d'une demande de téléchargement (`dl https://…` dans la barre d'adresse).
 pub const DOWNLOAD_PREFIX: &str = "brzdl:";
 
@@ -88,8 +127,20 @@ pub fn resolve(input: &str, engine: &SearchEngine, https_only: bool, clean_urls:
     if input.is_empty() {
         return None;
     }
+    if input.eq_ignore_ascii_case("about:history") {
+        return Some(Target::Internal("about:settings#history".into()));
+    }
+    if input.eq_ignore_ascii_case("about:tor") {
+        return Some(Target::Internal("about:settings#tor".into()));
+    }
     if input.eq_ignore_ascii_case("about:snowflakes") || input.eq_ignore_ascii_case("about:snowflake") {
         return Some(Target::Internal("about:settings#snowflakes".into()));
+    }
+    if input.starts_with("about:settings#") && !input.eq_ignore_ascii_case("about:settings#tor") && !input.eq_ignore_ascii_case("about:settings#snowflakes") {
+        return Some(Target::Internal(input.to_ascii_lowercase()));
+    }
+    if input.eq_ignore_ascii_case("about:settings#tor") || input.eq_ignore_ascii_case("about:settings#snowflakes") || input.eq_ignore_ascii_case("about:settings#history") {
+        return Some(Target::Internal(input.to_ascii_lowercase()));
     }
     if input.eq_ignore_ascii_case("about:settings") || input.starts_with("about:settings#") {
         return Some(Target::Internal(input.to_ascii_lowercase()));
@@ -164,5 +215,15 @@ mod tests {
     fn internal_pages() {
         assert_eq!(resolve("about:settings", &SearchEngine::Brave, true, true), Some(Target::Internal("about:settings".into())));
         assert_eq!(resolve("   ", &SearchEngine::Brave, true, true), None);
+    }
+
+    #[test]
+    fn about_names_are_remapped() {
+        let mut names = std::collections::BTreeMap::new();
+        assert_eq!(map_about("about:tor", &names), "about:tor");
+        names.insert("tor".to_owned(), "oignon".to_owned());
+        assert_eq!(map_about("about:oignon", &names), "about:settings#tor");
+        assert_eq!(map_about("about:tor", &names), "about:tor-renomme");
+        assert_eq!(map_about("https://x.org", &names), "https://x.org");
     }
 }

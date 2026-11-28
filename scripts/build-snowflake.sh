@@ -11,3 +11,12 @@ GOBIN="$OUT" CGO_ENABLED=0 go install -trimpath -ldflags "-s -w" \
     "gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/snowflake/v2/proxy@$VERSION"
 mv "$OUT/proxy" "$OUT/snowflake-proxy"
 echo "Proxy Snowflake $VERSION dans $OUT/snowflake-proxy"
+
+# Transports enfichables de Tor (ponts) : snowflake-client et lyrebird (obfs4, meek, webtunnel…).
+GOBIN="$OUT/pt" CGO_ENABLED=0 go install -trimpath -ldflags "-s -w" \
+    "gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/snowflake/v2/client@$VERSION"
+GOBIN="$OUT/pt" CGO_ENABLED=0 go install -trimpath -ldflags "-s -w" \
+    "gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/cmd/lyrebird@latest"
+mv "$OUT/pt/client" "$OUT/snowflake-client"
+mv "$OUT/pt/lyrebird" "$OUT/lyrebird"
+rmdir "$OUT/pt"

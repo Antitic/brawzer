@@ -25,6 +25,9 @@ fn section_style(s: Section) -> (Icon, Color) {
         Section::Shortcuts => (Icon::Keyboard, Color::from_rgb8(0x63, 0x63, 0x66)),
         Section::Updates => (Icon::Download, Color::from_rgb8(0xff, 0x45, 0x3a)),
         Section::Snowflakes => (Icon::Globe, Color::from_rgb8(0x5a, 0xc8, 0xfa)),
+        Section::History => (Icon::Reload, Color::from_rgb8(0xff, 0x9f, 0x0a)),
+        Section::Tor => (Icon::Circuit, Color::from_rgb8(0x7d, 0x46, 0x98)),
+        Section::AboutPages => (Icon::Gear, Color::from_rgb8(0x8e, 0x8e, 0x93)),
     }
 }
 
@@ -95,6 +98,9 @@ pub fn view(app: &App, radius: f32) -> Element<'_, Message> {
         Section::Shortcuts => shortcuts(app),
         Section::Updates => updates(app),
         Section::Snowflakes => snowflakes(app),
+        Section::History => history(app),
+        Section::Tor => tor(app),
+        Section::AboutPages => about_pages(app),
     });
     let main = container(scrollable(main).width(Length::Fill).height(Length::Fill).style(theme::scroll))
         .width(Length::Fill)
@@ -650,5 +656,133 @@ fn snowflakes(app: &App) -> Element<'_, Message> {
         .color(p.fg2),
     ]
     .spacing(22)
+    .into()
+}
+
+fn tor(app: &App) -> Element<'_, Message> {
+    use crate::tor::Status;
+    let p = pal();
+    let enabled = app.settings.tor.enabled;
+    let (status, color) = match (crate::tor::get().is_some(), &app.tor_status) {
+        (false, _) if enabled => ("Activé : démarre au prochain lancement de Brawzer".to_owned(), p.fg3),
+        (false, _) => ("Désactivé : Brawzer se connecte directement".to_owned(), p.fg3),
+        (true, Some(Status::Connected)) => ("Connecté au réseau Tor".to_owned(), p.green),
+        (true, Some(Status::Connecting(pct))) => (format!("Connexion au réseau Tor… {pct} %"), p.accent),
+        (true, Some(Status::Failed(e))) => (format!("Échec : {e}"), p.fg3),
+        (true, _) => ("Démarrage…".to_owned(), p.accent),
+    };
+    let connected = matches!(app.tor_status, Some(Status::Connected));
+    let mut col = column![
+        header(
+            "Tor",
+            "Fait passer tout le navigateur par le réseau Tor : les sites ne voient pas ton adresse IP et ton fournisseur d'accès ne voit pas les sites. Les pages se chargent plus lentement."
+        ),
+        group(
+            Some("Connexion"),
+            vec![
+                item("État", Some(status), dot(color, 9.0)),
+                toggle(
+                    app,
+                    "Passer tout le navigateur par Tor",
+                    Some("Prend effet au redémarrage. Le DNS passe aussi par Tor."),
+                    "tor",
+                    enabled,
+                    Edit::TorEnabled(!enabled)
+                ),
+                item(
+                    "Circuit",
+                    Some(format!("{} circuit(s) utilisé(s) depuis le démarrage", app.tor_circuits)),
+                    Element::from(pill_button(text("Nouveau circuit").size(12)).on_press_maybe(connected.then_some(Message::TorNewCircuit)))
+                ),
+            ]
+        ),
+        group(
+            Some("Ponts"),
+            vec![toggle(
+                app,
+                "Utiliser des ponts",
+                Some("Pour les réseaux où Tor est bloqué"),
+                "tor-bridges",
+                app.settings.tor.use_bridges,
+                Edit::TorBridges(!app.settings.tor.use_bridges)
+            )]
+        ),
+    ]
+    .spacing(22);
+    col = col.push(
+        iced::widget::text_editor(&app.bridges_content)
+            .placeholder("Un pont par ligne, par exemple :\nBridge obfs4 192.0.2.1:443 EMPREINTE cert=… iat-mode=0\nBridge snowflake 192.0.2.3:80 EMPREINTE url=… fronts=…")
+            .on_action(Message::BridgesAction)
+            .height(130)
+            .size(12.5),
+    );
+    col.push(
+        text("Prend en charge obfs4, meek, webtunnel et Snowflake (programmes livrés avec Brawzer). Obtiens des ponts sur bridges.torproject.org.")
+            .size(12)
+            .color(p.fg2),
+    )
+    .into()
+}
+
+fn about_pages(app: &App) -> Element<'_, Message> {
+    let rows = crate::omnibox::ABOUT_PAGES
+        .iter()
+        .map(|page| {
+            let current = app.settings.about_names.get(page.id).cloned().unwrap_or_default();
+            item(
+                page.label,
+                Some(match app.settings.about_names.get(page.id) {
+                    Some(n) if !n.is_empty() => format!("about:{n} (au lieu de about:{})", page.default_name),
+                    _ => format!("about:{}", page.default_name),
+                }),
+                Element::from(text_input("nom personnalisé", &current).on_input(move |n| Message::AboutName(page.id.to_owned(), n)).size(13).width(170)),
+            )
+        })
+        .collect();
+    column![
+        header("Pages about:", "Toutes les pages about: de Brawzer et de Ladybird. Donne un autre nom à une page : l'ancien nom ne l'ouvrira plus. Laisse vide pour garder le nom d'origine."),
+        group(None, rows),
+    ]
+    .spacing(22)
+    .into()
+}
+
+fn history(app: &App) -> Element<'_, Message> {
+    let p = pal();
+    let q = app.history_query.trim().to_lowercase();
+    let now = crate::history::now();
+    let mut rows: Vec<Element<'_, Message>> = Vec::new();
+    for e in app.history.iter().rev().filter(|e| q.is_empty() || e.url.to_lowercase().contains(&q) || e.title.to_lowercase().contains(&q)).take(200) {
+        let title = if e.title.is_empty() { e.url.clone() } else { e.title.clone() };
+        rows.push(
+            button(
+                row![
+                    column![text(title).size(13.5), text(e.url.clone()).size(11.5).color(p.fg2)].spacing(2).width(Length::Fill),
+                    text(crate::history::ago(e.time, now)).size(12).color(p.fg2),
+                ]
+                .spacing(12)
+                .align_y(Vertical::Center),
+            )
+            .padding([8, 14])
+            .width(Length::Fill)
+            .style(theme::flat)
+            .on_press(Message::OpenUrl(e.url.clone()))
+            .into(),
+        );
+    }
+    if rows.is_empty() {
+        rows.push(container(text(if app.history.is_empty() { "Aucune page visitée." } else { "Aucun résultat." }).size(13).color(p.fg2)).padding(14).into());
+    }
+    column![
+        header("Historique", "Les pages visitées, de la plus récente à la plus ancienne. Les onglets privés n'y apparaissent jamais."),
+        row![
+            text_input("Rechercher dans l'historique", &app.history_query).on_input(Message::HistoryQuery).size(13).width(Length::Fill),
+            pill_button(text("Tout effacer").size(12)).on_press(Message::ClearHistory),
+        ]
+        .spacing(10)
+        .align_y(Vertical::Center),
+        group(None, rows),
+    ]
+    .spacing(18)
     .into()
 }
