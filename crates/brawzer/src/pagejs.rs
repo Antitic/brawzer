@@ -32,3 +32,16 @@ document.documentElement.innerHTML='<head><meta charset=utf-8><title>'+t.replace
 
 /// Image dans l'image pour la vidéo la plus grande de la page.
 pub const PIP: &str = r#"(()=>{const v=[...document.querySelectorAll('video')].sort((a,b)=>b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight)[0];if(!v)return;try{if(document.pictureInPictureElement)document.exitPictureInPicture();else v.requestPictureInPicture()}catch(_){}})();"#;
+
+/// Anti-fingerprinting (injecté après le chargement, donc moins strict qu'un vrai blocage au
+/// démarrage du document) : écran, processeur, mémoire, langues, bruit sur le canvas.
+pub const ANTI_FP: &str = r#"(()=>{if(window.__brzFp)return;window.__brzFp=1;
+const d=(o,k,v)=>{try{Object.defineProperty(o,k,{get:()=>v,configurable:true})}catch(_){}};
+d(screen,'width',1920);d(screen,'height',1080);d(screen,'availWidth',1920);d(screen,'availHeight',1040);d(screen,'colorDepth',24);d(screen,'pixelDepth',24);
+d(navigator,'hardwareConcurrency',4);d(navigator,'deviceMemory',8);d(navigator,'languages',['en-US','en']);d(navigator,'language','en-US');d(navigator,'plugins',[]);
+try{const g=HTMLCanvasElement.prototype.toDataURL,b=HTMLCanvasElement.prototype.toBlob,gi=CanvasRenderingContext2D.prototype.getImageData;
+const n=c=>{try{const x=c.getContext('2d');if(!x)return;const i=gi.call(x,0,0,Math.min(c.width,16),Math.min(c.height,16));for(let k=0;k<i.data.length;k+=4)i.data[k]^=1;x.putImageData(i,0,0)}catch(_){}};
+HTMLCanvasElement.prototype.toDataURL=function(...a){n(this);return g.apply(this,a)};
+HTMLCanvasElement.prototype.toBlob=function(...a){n(this);return b.apply(this,a)};
+CanvasRenderingContext2D.prototype.getImageData=function(...a){const r=gi.apply(this,a);for(let k=0;k<r.data.length;k+=64)r.data[k]^=1;return r}}catch(_){}
+})();"#;

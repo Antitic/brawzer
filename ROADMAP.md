@@ -9,6 +9,8 @@
 ## Fait depuis 0.1
 
 - Zappeur à la souris, mode lecture, Picture-in-Picture (scripts injectés, `pagejs.rs` ; PiP dépend de la prise en charge par Ladybird).
+- Mise en veille des onglets inactifs (réglage `sleep_after_minutes`, la vue est fermée puis rouverte au retour).
+- Anti-fingerprinting par script (écran, processeur, langues, bruit sur le canvas).
 - Raccourcis modifiables depuis `about:settings`.
 
 ## Suite
@@ -22,10 +24,9 @@ l'interface ; c'est indiqué entre parenthèses.
   démarrage du document).
 - **Conteneurs** : cookies séparés entre deux espaces persistants (un profil par espace).
 - **Vue scindée** et **aperçu de lien** (Maj+clic).
-- **Mise en veille des onglets** inactifs (Ladybird a un `TabDiscarder` à brancher).
 - **Téléchargements** : gestionnaire avec reprise.
 - **Mode sombre** : intensité réglable (seuils de `LocalNavigable`).
-- **Anti-fingerprinting** : écran, polices, canvas.
+- **Anti-fingerprinting** strict au démarrage du document (aujourd'hui : script injecté après le chargement).
 - **Mode Vim** pour les raccourcis.
 - **Favicons** et couleur dominante du site pour le liseré.
 - **Flou réel** de l'arrière-plan (la sidebar est aujourd'hui un voile translucide sur la couleur du site, sans flou).

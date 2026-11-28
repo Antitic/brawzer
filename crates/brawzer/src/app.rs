@@ -35,6 +35,9 @@ pub struct Tab {
     pub stats: Stats,
     /// Apparition animée de l'onglet.
     pub shown: Animation<bool>,
+    pub last_used: Instant,
+    /// Vue fermée pour libérer la mémoire ; rouverte au retour sur l'onglet.
+    pub asleep: bool,
 }
 
 impl Tab {
@@ -249,6 +252,7 @@ pub enum Message {
     WindowScale(f32),
     SystemTheme(iced::theme::Mode),
     Tick,
+    SleepCheck,
     // Réglages
     Edit(Edit),
     Section(Section),
@@ -376,6 +380,8 @@ fn new_tab_model(view: Option<ViewId>, url: &str, now: Instant) -> Tab {
         frame: None,
         stats: Stats::default(),
         shown: Animation::new(false).quick().go(true, now),
+        last_used: now,
+        asleep: false,
     }
 }
 
@@ -446,6 +452,7 @@ impl App {
     pub fn subscription(&self) -> Subscription<Message> {
         let mut subs =
             vec![Subscription::run(engine_events), iced::event::listen_with(ui_events), iced::system::theme_changes().map(Message::SystemTheme)];
+        subs.push(iced::time::every(std::time::Duration::from_secs(60)).map(|_| Message::SleepCheck));
         if self.is_animating() {
             subs.push(window::frames().map(|_| Message::Tick));
         }
@@ -611,6 +618,7 @@ impl App {
     /// Visibilité des vues, taille de la page active, session sauvegardée.
     fn after_tab_change(&mut self) {
         self.address = None;
+        self.wake_current();
         let current = self.current_view();
         let (w, h) = self.physical_page_size();
         let all: Vec<ViewId> = self.spaces.iter().flat_map(|s| &s.tabs).chain(self.pins.iter().flatten()).filter_map(|t| t.view).collect();
@@ -622,6 +630,48 @@ impl App {
             }
         }
         self.save_session();
+    }
+
+    /// Rouvre la vue de l'onglet courant s'il dormait.
+    fn wake_current(&mut self) {
+        let (w, h) = self.physical_page_size();
+        let space = self.space;
+        let private = self.private_space(space);
+        let scale = self.window_scale as f64;
+        let engine = self.engine.clone();
+        let Some(tab) = self.current_mut() else { return };
+        tab.last_used = Instant::now();
+        if tab.asleep {
+            let view = engine.create_view(w, h, private);
+            engine.resize(view, w, h, scale);
+            engine.load(view, &tab.url);
+            tab.view = Some(view);
+            tab.asleep = false;
+            tab.loading = true;
+        }
+    }
+
+    /// Ferme les vues des onglets inactifs depuis plus de `sleep_after_minutes` (0 : jamais).
+    fn sleep_idle_tabs(&mut self) {
+        let minutes = self.settings.tabs.sleep_after_minutes;
+        if minutes == 0 {
+            return;
+        }
+        let limit = std::time::Duration::from_secs(minutes as u64 * 60);
+        let now = Instant::now();
+        let current = self.current_view();
+        for tab in self.spaces.iter_mut().flat_map(|s| s.tabs.iter_mut()) {
+            if let Some(view) = tab.view
+                && Some(view) != current
+                && !tab.is_settings()
+                && !tab.url.is_empty()
+                && now.duration_since(tab.last_used) > limit
+            {
+                self.engine.close_view(view);
+                tab.view = None;
+                tab.asleep = true;
+            }
+        }
     }
 
     fn save_session(&self) {
@@ -856,6 +906,9 @@ impl App {
                     tab.url = url.clone();
                 }
                 self.engine.run_javascript(view, crate::pagejs::APPLY_ZAPS);
+                if self.settings.privacy.anti_fingerprinting {
+                    self.engine.run_javascript(view, crate::pagejs::ANTI_FP);
+                }
                 if brawzer_shield::youtube::script_for(&url).is_some() && self.shield_on_for(&url) {
                     self.engine.run_javascript(view, brawzer_shield::youtube::SCRIPT);
                 }
@@ -1095,7 +1148,7 @@ impl App {
     // ----- Mise à jour -----
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
-        if !matches!(message, Message::MouseMoved(_) | Message::Tick | Message::Engine(Event::Frame { .. })) {
+        if !matches!(message, Message::MouseMoved(_) | Message::Tick | Message::SleepCheck | Message::Engine(Event::Frame { .. })) {
             log::debug!("{message:?}");
         }
         match message {
@@ -1280,6 +1333,7 @@ impl App {
             }
             // Rien à faire : le message sert à redessiner pendant une animation.
             Message::Tick => {}
+            Message::SleepCheck => self.sleep_idle_tabs(),
             Message::Edit(edit) => return self.apply_edit(edit),
             Message::Section(s) => self.section = s,
             Message::SettingsSearch(q) => {
