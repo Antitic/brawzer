@@ -41,8 +41,6 @@ pub fn is_private_window() -> bool {
 pub struct Tab {
     /// Dernière image reçue, pas encore convertie : les images arrivent plus vite qu'on ne peut les afficher.
     pub pending_frame: Option<brawzer_engine::Frame>,
-    /// Image précédente de la page, dessinée sous la nouvelle : évite un éclair blanc si la nouvelle n'est pas prête.
-    pub prev_frame: Option<image::Handle>,
     /// Onglet de navigation privée : cookies et historique jetés à la fermeture.
     pub private: bool,
     /// Icône du site, envoyée par le moteur.
@@ -481,7 +479,6 @@ fn ui_events(event: iced::Event, status: iced::event::Status, _: window::Id) -> 
 fn new_tab_model(view: Option<ViewId>, url: &str, now: Instant) -> Tab {
     Tab {
         pending_frame: None,
-        prev_frame: None,
         private: false,
         icon: None,
         split: None,
@@ -1857,7 +1854,6 @@ impl App {
                 for tab in self.spaces.iter_mut().flat_map(|s| s.tabs.iter_mut()).chain(self.pins.iter_mut().flatten()) {
                     if let Some(frame) = tab.pending_frame.take() {
                         let pixels = Arc::try_unwrap(frame.rgba).unwrap_or_else(|a| (*a).clone());
-                        tab.prev_frame = tab.frame.take();
                         tab.frame = Some(image::Handle::from_rgba(frame.width, frame.height, pixels));
                     }
                 }

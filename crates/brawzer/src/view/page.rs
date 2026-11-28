@@ -36,15 +36,15 @@ pub fn view(app: &App) -> Element<'_, Message> {
     }
 
     let content: Element<'_, Message> = match &tab.frame {
-        Some(frame) => {
-            let draw = |h: &iced::widget::image::Handle| {
-                image(h.clone()).width(Length::Fill).height(Length::Fill).content_fit(ContentFit::Fill).filter_method(image::FilterMethod::Linear).border_radius(radius)
-            };
-            match &tab.prev_frame {
-                Some(prev) => iced::widget::stack![draw(prev), draw(frame)].into(),
-                None => draw(frame).into(),
-            }
-        }
+        // Pas de lissage : un redimensionnement bilinéaire (échelle de l'interface autre que 100 %) faisait
+        // disparaître la page par instants pendant le défilement.
+        Some(frame) => image(frame.clone())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .content_fit(ContentFit::Fill)
+            .filter_method(image::FilterMethod::Nearest)
+            .border_radius(radius)
+            .into(),
         None if !app.engine.renders_pages() => container(
             column![
                 text(tab.url.clone()).font(MONO).size(13).color(p.fg2),
@@ -76,7 +76,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         return card(main.into(), radius, padding);
     };
     let side: Element<'_, Message> = match &split.frame {
-        Some(frame) => image(frame.clone()).width(Length::Fill).height(Length::Fill).content_fit(ContentFit::Fill).filter_method(image::FilterMethod::Linear).border_radius(radius).into(),
+        Some(frame) => image(frame.clone()).width(Length::Fill).height(Length::Fill).content_fit(ContentFit::Fill).filter_method(image::FilterMethod::Nearest).border_radius(radius).into(),
         None => container(text("Chargement…").color(p.fg2)).center(Length::Fill).into(),
     };
     let side = mouse_area(side)
