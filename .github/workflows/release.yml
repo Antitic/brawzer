@@ -1,0 +1,99 @@
+name: Release
+
+# Compile Ladybird et Brawzer ensemble et publie le paquet que Brawzer télécharge pour se
+# mettre à jour (voir crates/updater).
+#   - tag vX.Y.Z : version testée, avec le commit de Ladybird épinglé dans le sous-module ;
+#   - chaque nuit : Ladybird le plus récent, publié en pré-version (canal « Nightly »).
+
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Linux x86_64
+    runs-on: ubuntu-24.04
+    # Image de CI de Ladybird : compilateurs et dépendances système déjà installés.
+    container:
+      image: ghcr.io/ladybirdbrowser/ladybird-ci:2026.11.21
+    timeout-minutes: 360
+    env:
+      CC: clang
+      CXX: clang++
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          base=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            # Nightly : Ladybird le plus récent.
+            git -C ladybird fetch --depth 1 origin master
+            git -C ladybird checkout FETCH_HEAD
+            echo "version=$base-nightly.$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "ladybird=$(git -C ladybird rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg
+        uses: actions/cache@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ hashFiles('ladybird/vcpkg.json', 'ladybird/vcpkg-configuration.json') }}
+          restore-keys: vcpkg-
+
+      - name: Rust
+        shell: bash
+        run: |
+          command -v cargo || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Compiler Ladybird
+        run: mkdir -p .vcpkg-cache && scripts/build-ladybird.sh dist/ladybird
+
+      - name: Compiler Brawzer
+        shell: bash
+        env:
+          LADYBIRD_PREFIX: ${{ github.workspace }}/dist/ladybird
+          BRAWZER_LADYBIRD_COMMIT: ${{ steps.version.outputs.ladybird }}
+          BRAWZER_MINISIGN_PUBKEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+        run: |
+          sed -i "0,/^version = .*/s//version = \"${{ steps.version.outputs.version }}\"/" Cargo.toml
+          cargo build --release --features ladybird -p brawzer
+
+      - name: Paquet
+        env:
+          LADYBIRD_PREFIX: ${{ github.workspace }}/dist/ladybird
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: scripts/package.sh "${{ steps.version.outputs.version }}" dist/release
+
+      - name: Publier
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: Brawzer ${{ steps.version.outputs.version }}
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          body: |
+            Brawzer ${{ steps.version.outputs.version }}, compilé avec Ladybird ${{ steps.version.outputs.ladybird }}.
+          files: |
+            dist/release/*.tar.gz
+            dist/release/release.json
+            dist/release/SHA256SUMS
+            dist/release/SHA256SUMS.minisig
+          fail_on_unmatched_files: false

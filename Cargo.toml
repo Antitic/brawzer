@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = ["crates/settings", "crates/shield", "crates/privacy", "crates/updater", "crates/engine", "crates/brawzer"]
+exclude = ["ladybird"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "BSD-2-Clause"
+repository = "https://github.com/Antitic/brawzer"
+rust-version = "1.88"
+
+[workspace.dependencies]
+brawzer-settings = { path = "crates/settings" }
+brawzer-shield = { path = "crates/shield" }
+brawzer-privacy = { path = "crates/privacy" }
+brawzer-updater = { path = "crates/updater" }
+brawzer-engine = { path = "crates/engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+directories = "6"
+thiserror = "2"
+url = "2"
+log = "0.4"

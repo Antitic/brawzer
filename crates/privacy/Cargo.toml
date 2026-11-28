@@ -1,0 +1,10 @@
+[package]
+name = "brawzer-privacy"
+description = "Vie privée : nettoyage des URL, HTTPS uniquement, DNS chiffré, anti-fingerprinting."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+url.workspace = true
+brawzer-settings.workspace = true

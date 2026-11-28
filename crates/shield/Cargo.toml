@@ -1,0 +1,18 @@
+[package]
+name = "brawzer-shield"
+description = "Bouclier de Brawzer : listes de filtres, cache, moteur de blocage et scripts anti-pub YouTube."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+adblock = { version = "0.13", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+url.workspace = true
+ureq = { version = "3", features = ["platform-verifier"] }
+directories.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
