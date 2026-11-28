@@ -451,11 +451,11 @@ impl Action {
             Action::PreviousTab => "Ctrl+Shift+Tab",
             Action::ElementZapper => "Ctrl+Shift+X",
             Action::ReaderMode => "F9",
-            Action::PictureInPicture => "Ctrl+Shift+P",
+            Action::PictureInPicture => "Ctrl+Alt+P",
             Action::SplitView => "Ctrl+Shift+E",
             Action::Downloads => "Ctrl+Shift+J",
             Action::FillPassword => "Ctrl+Shift+L",
-            Action::PrivateTab => "Ctrl+Shift+N",
+            Action::PrivateTab => "Ctrl+Shift+P",
             Action::OpenSettings => "Ctrl+Comma",
         }
     }

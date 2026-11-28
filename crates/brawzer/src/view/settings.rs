@@ -623,11 +623,11 @@ fn snowflakes(app: &App) -> Element<'_, Message> {
             Some("Proxy"),
             vec![
                 item(
-                    "snowflake-proxy",
+                    "Proxy Snowflake (projet Tor)",
                     Some(if installed {
-                        "Installé sur ce système".into()
+                        "Inclus dans Brawzer, rien à installer".into()
                     } else {
-                        "Non installé : `sudo apt install snowflake-proxy`, ou télécharge-le sur le site du projet Tor".into()
+                        "Introuvable : ce Brawzer a été compilé sans le proxy (scripts/build-snowflake.sh)".into()
                     }),
                     dot(if installed { p.green } else { p.fg3 }, 9.0)
                 ),

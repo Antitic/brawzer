@@ -19,7 +19,7 @@
 - Boutons de fenêtre dessinés par Brawzer (option, au redémarrage).
 
 - Notification Proton Pass en haut à gauche : identifiants proposés au clic sur un formulaire, enregistrement d'un nouvel identifiant (commandes `pass-cli`, réglables). Les clés d'accès (passkeys/WebAuthn) ne sont pas gérées.
-- Onglets de navigation privée (Ctrl+Maj+N), jamais restaurés.
+- Onglets de navigation privée (Ctrl+Maj+P), jamais restaurés.
 - Page `about:snowflakes` : proxy Snowflake via `snowflake-proxy`.
 
 ## Suite

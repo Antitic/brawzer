@@ -1,5 +1,5 @@
 //! Proxy Snowflake : prête une partie de ta connexion à des personnes dont l'accès à Internet est
-//! censuré (projet Tor). Brawzer lance le proxy officiel `snowflake-proxy` et affiche son activité.
+//! censuré (projet Tor). Brawzer embarque le proxy officiel `snowflake-proxy` (libexec/) et affiche son activité.
 
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
@@ -11,8 +11,16 @@ pub struct Snowflake {
     log: Arc<Mutex<Vec<String>>>,
 }
 
-/// Cherche le programme dans le PATH et dans le dossier de Brawzer.
+/// Le proxy livré avec Brawzer (`libexec/snowflake-proxy`), sinon un `snowflake-proxy` du système.
 pub fn program() -> Option<std::path::PathBuf> {
+    let bundled = std::env::current_exe().ok().and_then(|e| e.parent()?.parent().map(|p| p.join("libexec/snowflake-proxy")));
+    if let Some(b) = bundled.filter(|b| b.is_file()) {
+        return Some(b);
+    }
+    system_program()
+}
+
+fn system_program() -> Option<std::path::PathBuf> {
     let mut dirs: Vec<_> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     if let Some(home) = std::env::var_os("HOME") {
         dirs.push(std::path::PathBuf::from(home).join(".local/share/brawzer"));
@@ -36,7 +44,7 @@ impl Snowflake {
         if self.running() {
             return Ok(());
         }
-        let program = program().ok_or("snowflake-proxy n'est pas installé")?;
+        let program = program().ok_or("le proxy Snowflake est introuvable")?;
         let mut child = Command::new(program).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
         self.log.lock().map(|mut l| l.clear()).ok();
         for stream in [child.stdout.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>)].into_iter().flatten() {
