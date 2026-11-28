@@ -31,6 +31,13 @@ CMAKE
 fi
 export BRAWZER_BRIDGE_DIR="$ROOT/crates/engine/bridge"
 
+# Ladybird prend un sous-module git pour un « worktree » et en déduit de mauvais dossiers de
+# build : on masque le fichier .git du sous-module pendant la compilation.
+if [[ -f "$LADYBIRD/.git" ]]; then
+    mv "$LADYBIRD/.git" "$LADYBIRD/.git.submodule"
+    trap 'mv "$LADYBIRD/.git.submodule" "$LADYBIRD/.git"' EXIT
+fi
+
 cd "$LADYBIRD"
 export LADYBIRD_SOURCE_DIR="$LADYBIRD"
 PYBIN="$(python3 Meta/Utils/python_environment.py --print-bin | tr -d '\r')"
