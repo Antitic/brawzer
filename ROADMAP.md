@@ -18,6 +18,10 @@
 - Luminosité réglable du mode sombre (filtre CSS injecté).
 - Boutons de fenêtre dessinés par Brawzer (option, au redémarrage).
 
+- Notification Proton Pass en haut à gauche : identifiants proposés au clic sur un formulaire, enregistrement d'un nouvel identifiant (commandes `pass-cli`, réglables). Les clés d'accès (passkeys/WebAuthn) ne sont pas gérées.
+- Onglets de navigation privée (Ctrl+Maj+N), jamais restaurés.
+- Page `about:snowflakes` : proxy Snowflake via `snowflake-proxy`.
+
 ## Suite
 
 Chaque point dépend parfois d'une fonction que Ladybird n'expose pas encore au processus de

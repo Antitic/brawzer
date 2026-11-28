@@ -33,6 +33,7 @@ pub struct Settings {
     pub privacy: Privacy,
     pub dns: Dns,
     pub proton_pass: ProtonPass,
+    pub snowflake: SnowflakeSettings,
     pub shortcuts: Shortcuts,
     pub updates: Updates,
     /// Réglages propres à un site, indexés par nom d'hôte.
@@ -324,6 +325,15 @@ pub enum DnsProvider {
     Custom { host: String, port: u16 },
 }
 
+// ---------- Snowflake ----------
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SnowflakeSettings {
+    /// Lance le proxy Snowflake au démarrage de Brawzer.
+    pub enabled: bool,
+}
+
 // ---------- Proton Pass ----------
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -333,11 +343,15 @@ pub struct ProtonPass {
     pub copy_totp_after_fill: bool,
     /// Commande qui affiche les éléments du coffre en JSON.
     pub command: String,
+    /// Commande qui crée un identifiant ; reçoit BRZ_HOST, BRZ_USER et BRZ_PASS dans son environnement.
+    pub save_command: String,
 }
 
 impl Default for ProtonPass {
     fn default() -> Self {
-        Self { autofill: true, copy_totp_after_fill: true, command: "pass-cli item list --output json".into() }
+        Self { autofill: true, copy_totp_after_fill: true, command: "pass-cli item list --output json".into(),
+            save_command: "pass-cli item create login --title \"$BRZ_HOST\" --username \"$BRZ_USER\" --password \"$BRZ_PASS\" --url \"https://$BRZ_HOST\"".into(),
+        }
     }
 }
 
@@ -365,11 +379,12 @@ pub enum Action {
     SplitView,
     Downloads,
     FillPassword,
+    PrivateTab,
     OpenSettings,
 }
 
 impl Action {
-    pub const ALL: [Action; 20] = [
+    pub const ALL: [Action; 21] = [
         Action::NewTab,
         Action::CloseTab,
         Action::ReopenClosedTab,
@@ -389,6 +404,7 @@ impl Action {
         Action::SplitView,
         Action::Downloads,
         Action::FillPassword,
+        Action::PrivateTab,
         Action::OpenSettings,
     ];
 
@@ -413,6 +429,7 @@ impl Action {
             Action::SplitView => "Vue scindée",
             Action::Downloads => "Téléchargements",
             Action::FillPassword => "Remplir avec Proton Pass",
+            Action::PrivateTab => "Nouvel onglet privé",
             Action::OpenSettings => "Réglages",
         }
     }
@@ -438,6 +455,7 @@ impl Action {
             Action::SplitView => "Ctrl+Shift+E",
             Action::Downloads => "Ctrl+Shift+J",
             Action::FillPassword => "Ctrl+Shift+L",
+            Action::PrivateTab => "Ctrl+Shift+N",
             Action::OpenSettings => "Ctrl+Comma",
         }
     }

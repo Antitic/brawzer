@@ -46,10 +46,6 @@ HTMLCanvasElement.prototype.toBlob=function(...a){n(this);return b.apply(this,a)
 CanvasRenderingContext2D.prototype.getImageData=function(...a){const r=gi.apply(this,a);for(let k=0;k<r.data.length;k+=64)r.data[k]^=1;return r}}catch(_){}
 })();"#;
 
-/// Préfixe du titre par lequel la page renvoie un lien à Brawzer (le moteur ne renvoie pas
-/// le résultat d'un script, mais il signale les changements de titre).
-pub const PEEK_TAG: &str = "\u{1}BRZPEEK:";
-
 /// Fonction appelée avec la position du clic : renvoie le lien qui s'y trouve par le titre.
 pub const PEEK: &str = r#"((x,y)=>{const e=document.elementFromPoint(x,y),a=e&&e.closest&&e.closest('a[href]');if(!a)return;const t=document.title;document.title='\u0001BRZPEEK:'+a.href;setTimeout(()=>{document.title=t},80)})"#;
 
@@ -60,3 +56,17 @@ pub fn dark_intensity(percent: u8) -> String {
         "(()=>{{let s=document.getElementById('__brz_dark');if(!s){{s=document.createElement('style');s.id='__brz_dark';(document.head||document.documentElement).appendChild(s)}}s.textContent='html{{filter:brightness({k:.2})}}'}})();"
     )
 }
+
+/// Surveille les formulaires : prévient Brawzer quand on clique dans un champ d'identifiant
+/// (`FORM`) et quand un formulaire avec mot de passe est envoyé (`SAVE`), par le titre de la page.
+pub const FORMS: &str = r#"(()=>{if(window.__brzForms)return;window.__brzForms=1;
+const send=(t,d)=>{const o=document.title;document.title='\u0001BRZ'+t+':'+d;setTimeout(()=>{document.title=o},80)};
+let last=0;
+document.addEventListener('focusin',e=>{const i=e.target;if(!i||i.tagName!=='INPUT'||!['password','text','email','tel'].includes(i.type))return;const n=Date.now();if(n-last<1500)return;last=n;send('FORM','')},true);
+const grab=f=>{const pw=f.querySelector('input[type=password]');if(!pw||!pw.value)return;const us=[...f.querySelectorAll('input')].filter(i=>['text','email','tel'].includes(i.type)&&i.value).pop();send('SAVE',JSON.stringify({u:us?us.value:'',p:pw.value}))};
+document.addEventListener('submit',e=>grab(e.target),true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button,input[type=submit]');if(b&&b.form)grab(b.form)},true);
+})();"#;
+
+/// Préfixe commun des messages que la page envoie par son titre.
+pub const MSG_PREFIX: &str = "\u{1}BRZ";

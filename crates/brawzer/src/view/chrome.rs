@@ -21,6 +21,9 @@ fn icon_button<'a>(i: Icon, message: Message) -> Element<'a, Message> {
 
 /// Lettre ou icône de remplacement du favicon : un carré arrondi à la couleur du site.
 pub fn favicon<'a>(tab: &Tab, size: f32) -> Element<'a, Message> {
+    if tab.private {
+        return container(icon(Icon::EyeOff, size * 0.62, Color::WHITE)).center(size).style(theme::round_fill(Color::from_rgb8(0x5e, 0x5c, 0xe6), size * 0.3)).into();
+    }
     if let Some(handle) = &tab.icon {
         return container(iced::widget::image(handle.clone()).width(size).height(size).content_fit(iced::ContentFit::Contain).border_radius(size * 0.2))
             .center(size)
@@ -159,6 +162,7 @@ pub fn top(app: &App) -> Element<'_, Message> {
         );
     }
     tabs = tabs.push(button(container(icon(Icon::Plus, 15.0, p.fg2)).center(28)).padding(0).style(theme::flat).on_press(Message::NewTab));
+    tabs = tabs.push(button(container(icon(Icon::EyeOff, 14.0, p.fg2)).center(28)).padding(0).style(theme::flat).on_press(Message::NewPrivateTab));
 
     let space_settings = &app.settings.tabs.spaces[app.space];
     let strip = row![
@@ -307,6 +311,18 @@ pub fn sidebar(app: &App) -> Element<'_, Message> {
         .height(36)
         .style(theme::flat)
         .on_press(Message::NewTab),
+    );
+    list = list.push(
+        button(
+            container(row![icon(Icon::EyeOff, 15.0, p.fg2), text("Nouvel onglet privé").size(13).color(p.fg2)].spacing(10).align_y(Vertical::Center))
+                .height(Length::Fill)
+                .align_y(Vertical::Center),
+        )
+        .padding([0, 10])
+        .width(Length::Fill)
+        .height(36)
+        .style(theme::flat)
+        .on_press(Message::NewPrivateTab),
     );
     let list = container(list).padding(Padding { left: 8.0 + offset.max(0.0), right: 8.0 + (-offset).max(0.0), ..Padding::ZERO });
 

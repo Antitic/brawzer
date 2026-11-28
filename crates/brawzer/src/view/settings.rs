@@ -24,6 +24,7 @@ fn section_style(s: Section) -> (Icon, Color) {
         Section::ProtonPass => (Icon::Key, Color::from_rgb8(0x6d, 0x4a, 0xff)),
         Section::Shortcuts => (Icon::Keyboard, Color::from_rgb8(0x63, 0x63, 0x66)),
         Section::Updates => (Icon::Download, Color::from_rgb8(0xff, 0x45, 0x3a)),
+        Section::Snowflakes => (Icon::Globe, Color::from_rgb8(0x5a, 0xc8, 0xfa)),
     }
 }
 
@@ -93,6 +94,7 @@ pub fn view(app: &App, radius: f32) -> Element<'_, Message> {
         Section::ProtonPass => proton_pass(app),
         Section::Shortcuts => shortcuts(app),
         Section::Updates => updates(app),
+        Section::Snowflakes => snowflakes(app),
     });
     let main = container(scrollable(main).width(Length::Fill).height(Length::Fill).style(theme::scroll))
         .width(Length::Fill)
@@ -598,6 +600,54 @@ fn updates(app: &App) -> Element<'_, Message> {
                 ),
             ]
         ),
+    ]
+    .spacing(22)
+    .into()
+}
+
+fn snowflakes(app: &App) -> Element<'_, Message> {
+    let p = pal();
+    let installed = crate::snowflake::program().is_some();
+    let on = app.settings.snowflake.enabled && app.snowflake_running;
+    let activity = match (&app.snowflake_summary, on) {
+        (Some(s), _) => s.clone(),
+        (None, true) => "En attente de personnes à aider…".to_owned(),
+        (None, false) => "Inactif".to_owned(),
+    };
+    column![
+        header(
+            "Snowflakes",
+            "Prête une petite partie de ta connexion à des personnes dont l'accès à Internet est censuré. Le trafic passe par le réseau Tor, chiffré : tu ne vois pas ce qu'il contient."
+        ),
+        group(
+            Some("Proxy"),
+            vec![
+                item(
+                    "snowflake-proxy",
+                    Some(if installed {
+                        "Installé sur ce système".into()
+                    } else {
+                        "Non installé : `sudo apt install snowflake-proxy`, ou télécharge-le sur le site du projet Tor".into()
+                    }),
+                    dot(if installed { p.green } else { p.fg3 }, 9.0)
+                ),
+                toggle(
+                    app,
+                    "Être un proxy Snowflake",
+                    Some("Lancé avec Brawzer tant que le réglage est activé"),
+                    "snowflake",
+                    app.settings.snowflake.enabled,
+                    Edit::SnowflakeEnabled(!app.settings.snowflake.enabled)
+                ),
+                item("Activité", Some(activity), dot(if on { p.green } else { p.fg3 }, 9.0)),
+            ]
+        ),
+        text(match &app.snowflake_error {
+            Some(e) => format!("Erreur : {e}"),
+            None => "Un proxy Snowflake est sans risque pour toi : les sites visités par les personnes aidées ne voient pas ton adresse, et toi tu ne vois pas leur contenu.".to_owned(),
+        })
+        .size(12)
+        .color(p.fg2),
     ]
     .spacing(22)
     .into()

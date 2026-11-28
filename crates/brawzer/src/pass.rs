@@ -14,6 +14,11 @@ pub struct Credentials {
 }
 
 pub fn lookup(command: &str, host: &str) -> Result<Credentials, String> {
+    lookup_all(command, host)?.into_iter().next().ok_or_else(|| format!("aucun identifiant pour {host}"))
+}
+
+/// Tous les identifiants enregistrés pour ce site.
+pub fn lookup_all(command: &str, host: &str) -> Result<Vec<Credentials>, String> {
     let mut parts = command.split_whitespace();
     let program = parts.next().ok_or("commande vide")?;
     let out = std::process::Command::new(program)
@@ -24,7 +29,22 @@ pub fn lookup(command: &str, host: &str) -> Result<Credentials, String> {
         return Err(format!("{program} : {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     let json: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("sortie illisible : {e}"))?;
-    find(&json, host).ok_or_else(|| format!("aucun identifiant pour {host}"))
+    let mut all = Vec::new();
+    find_all(&json, host, &mut all);
+    Ok(all)
+}
+
+/// Enregistre un nouvel identifiant avec `save_command` (lancée par `sh -c`, valeurs dans l'environnement).
+pub fn save(command: &str, host: &str, c: &Credentials) -> Result<(), String> {
+    let out = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .env("BRZ_HOST", host)
+        .env("BRZ_USER", &c.username)
+        .env("BRZ_PASS", &c.password)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()) }
 }
 
 fn host_matches(value: &str, host: &str) -> bool {
@@ -34,7 +54,14 @@ fn host_matches(value: &str, host: &str) -> bool {
     !h.is_empty() && (h == host || host.ends_with(&format!(".{h}")))
 }
 
+#[cfg(test)]
 fn find(v: &Value, host: &str) -> Option<Credentials> {
+    let mut all = Vec::new();
+    find_all(v, host, &mut all);
+    all.into_iter().next()
+}
+
+fn find_all(v: &Value, host: &str, out: &mut Vec<Credentials>) {
     match v {
         Value::Object(map) => {
             let mut urls = vec![];
@@ -43,12 +70,16 @@ fn find(v: &Value, host: &str) -> Option<Credentials> {
             if let (Some(u), Some(p)) = (user, pass)
                 && urls.iter().any(|x| host_matches(x, host))
             {
-                return Some(Credentials { username: u, password: p });
+                let c = Credentials { username: u, password: p };
+                if !out.contains(&c) {
+                    out.push(c);
+                }
+                return;
             }
-            map.values().find_map(|c| find(c, host))
+            map.values().for_each(|c| find_all(c, host, out));
         }
-        Value::Array(items) => items.iter().find_map(|c| find(c, host)),
-        _ => None,
+        Value::Array(items) => items.iter().for_each(|c| find_all(c, host, out)),
+        _ => {}
     }
 }
 

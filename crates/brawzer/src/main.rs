@@ -8,6 +8,7 @@ mod omnibox;
 mod pass;
 mod pagejs;
 mod session;
+mod snowflake;
 mod ui;
 mod view;
 

@@ -227,3 +227,51 @@ pub fn downloads(app: &App) -> Element<'_, Message> {
     ]
     .into()
 }
+
+/// Notification façon Apple, en haut à gauche : identifiants Proton Pass à remplir ou à enregistrer.
+pub fn notice(app: &App) -> Option<Element<'_, Message>> {
+    use crate::app::Notice;
+    use crate::ui::controls::accent_button;
+    let n = app.notice.as_ref()?;
+    let p = pal();
+    let (title, sub, body): (String, String, Option<Element<'_, Message>>) = match n {
+        Notice::Fill { host, creds } => {
+            let mut list = column![].spacing(4);
+            for (i, c) in creds.iter().enumerate() {
+                let label = if c.username.is_empty() { "(sans identifiant)".to_owned() } else { c.username.clone() };
+                list = list.push(
+                    pill_button(row![icon(Icon::Key, 13.0, p.fg2), text(label).size(13)].spacing(8).align_y(Vertical::Center))
+                        .width(Length::Fill)
+                        .on_press(Message::NoticeFill(i)),
+                );
+            }
+            ("Proton Pass".into(), format!("Identifiants pour {host}"), Some(list.into()))
+        }
+        Notice::Save { host, creds } => (
+            "Enregistrer dans Proton Pass ?".into(),
+            format!("{} sur {host}", if creds.username.is_empty() { "Nouveau mot de passe" } else { creds.username.as_str() }),
+            Some(
+                row![
+                    accent_button(text("Enregistrer").size(13)).on_press(Message::NoticeSave),
+                    pill_button(text("Plus tard").size(13)).on_press(Message::NoticeDismiss)
+                ]
+                .spacing(8)
+                .into(),
+            ),
+        ),
+        Notice::Info(t) => ("Proton Pass".into(), t.clone(), None),
+    };
+    let head = row![
+        container(icon(Icon::Key, 16.0, Color::WHITE)).center(34).style(theme::round_fill(Color::from_rgb8(0x6d, 0x4a, 0xff), 10.0)),
+        column![text(title).size(13.5).font(SANS_SEMIBOLD), text(sub).size(12).color(p.fg2)].spacing(1).width(Length::Fill),
+        button(icon(Icon::Close, 12.0, p.fg2)).padding(4).style(theme::flat).on_press(Message::NoticeDismiss),
+    ]
+    .spacing(10)
+    .align_y(Vertical::Center);
+    let mut content = column![head].spacing(10);
+    if let Some(b) = body {
+        content = content.push(b);
+    }
+    let card = container(content).padding(14).width(Length::Fixed(320.0)).style(theme::popover(18.0));
+    Some(container(opaque(card)).padding(Padding { top: 14.0, left: 14.0, ..Padding::ZERO }).into())
+}

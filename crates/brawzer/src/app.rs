@@ -33,6 +33,8 @@ pub struct Split {
 }
 
 pub struct Tab {
+    /// Onglet de navigation privée : cookies et historique jetés à la fermeture.
+    pub private: bool,
     /// Icône du site, envoyée par le moteur.
     pub icon: Option<image::Handle>,
     pub split: Option<Split>,
@@ -88,6 +90,14 @@ pub enum Overlay {
     Downloads,
 }
 
+/// Notification en haut à gauche (identifiants Proton Pass).
+#[derive(Debug, Clone)]
+pub enum Notice {
+    Fill { host: String, creds: Vec<crate::pass::Credentials> },
+    Save { host: String, creds: crate::pass::Credentials },
+    Info(String),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
     General,
@@ -99,10 +109,11 @@ pub enum Section {
     ProtonPass,
     Shortcuts,
     Updates,
+    Snowflakes,
 }
 
 impl Section {
-    pub const ALL: [Section; 9] = [
+    pub const ALL: [Section; 10] = [
         Section::General,
         Section::Appearance,
         Section::Tabs,
@@ -111,6 +122,7 @@ impl Section {
         Section::Dns,
         Section::ProtonPass,
         Section::Shortcuts,
+        Section::Snowflakes,
         Section::Updates,
     ];
 
@@ -125,12 +137,14 @@ impl Section {
             Section::ProtonPass => "Proton Pass",
             Section::Shortcuts => "Raccourcis",
             Section::Updates => "Mises à jour",
+            Section::Snowflakes => "Snowflakes",
         }
     }
 
     /// Mots qui mènent à cette section depuis la recherche des réglages.
     fn keywords(self) -> &'static [&'static str] {
         match self {
+            Section::Snowflakes => &["snowflake", "tor", "proxy", "censure", "bénévole"],
             Section::General => &["recherche", "moteur", "session", "téléchargement", "telechargement", "démarrage"],
             Section::Appearance => &["sombre", "dark", "thème", "theme", "largeur", "sidebar", "taille", "animation", "disposition", "couleur"],
             Section::Tabs => &["onglet", "espace", "cookie", "veille", "épingl", "conteneur", "aperçu", "scind"],
@@ -217,6 +231,12 @@ pub struct App {
     pub downloads: crate::downloads::Downloads,
     /// Dernière erreur de Proton Pass, affichée dans les réglages.
     pub pass_error: Option<String>,
+    pub notice: Option<Notice>,
+    pub pass_cache: std::collections::HashMap<String, (Instant, Vec<crate::pass::Credentials>)>,
+    pub snowflake: crate::snowflake::Snowflake,
+    pub snowflake_running: bool,
+    pub snowflake_summary: Option<String>,
+    pub snowflake_error: Option<String>,
     pub cursor: Point,
     /// Panneau qui reçoit la souris et le clavier : 0 la page, 1 le second panneau.
     pub pane: u8,
@@ -263,6 +283,14 @@ pub enum Message {
     SplitMoved(Point),
     CloseSplit,
     CancelDownload(usize),
+    NewPrivateTab,
+    SnowflakeTick,
+    NoticeDismiss,
+    NoticeFill(usize),
+    NoticeSave,
+    PassList(String, Result<Vec<crate::pass::Credentials>, String>),
+    PassSavePrompt(String, crate::pass::Credentials, Result<Vec<crate::pass::Credentials>, String>),
+    PassSaved(Result<(), String>),
     PassResult(ViewId, Result<crate::pass::Credentials, String>),
     OpenFolder,
     WindowDrag,
@@ -308,6 +336,7 @@ pub enum Edit {
     SidebarWidth(u32),
     UiScale(u32),
     DarkIntensity(u32),
+    SnowflakeEnabled(bool),
     TintLine(bool),
     WindowButtons(bool),
     Theme(ThemeSetting),
@@ -337,6 +366,7 @@ impl Edit {
     fn switch_key(&self) -> Option<(String, bool)> {
         let (key, on) = match self {
             Edit::TintLine(v) => ("tint".to_owned(), *v),
+            Edit::SnowflakeEnabled(v) => ("snowflake".to_owned(), *v),
             Edit::WindowButtons(v) => ("winbtn".to_owned(), *v),
             Edit::SpaceCookies(i, v) => (format!("cookies-{i}"), *v),
             Edit::RestoreSession(v) => ("restore".into(), *v),
@@ -405,6 +435,7 @@ fn ui_events(event: iced::Event, status: iced::event::Status, _: window::Id) -> 
 
 fn new_tab_model(view: Option<ViewId>, url: &str, now: Instant) -> Tab {
     Tab {
+        private: false,
         icon: None,
         split: None,
         view,
@@ -451,6 +482,12 @@ impl App {
             page_size: Size::new(1024.0, 700.0),
             pane: 0,
             pass_error: None,
+            notice: None,
+            pass_cache: Default::default(),
+            snowflake: Default::default(),
+            snowflake_running: false,
+            snowflake_summary: None,
+            snowflake_error: None,
             downloads: Default::default(),
             shift: false,
             split_size: Size::new(512.0, 700.0),
@@ -485,6 +522,10 @@ impl App {
         if app.settings.updates.auto_check {
             tasks.push(Task::done(Message::CheckUpdates));
         }
+        if app.settings.snowflake.enabled {
+            let on = app.set_snowflake(true);
+            app.snowflake_running = on;
+        }
         (app, Task::batch(tasks))
     }
 
@@ -493,6 +534,9 @@ impl App {
             vec![Subscription::run(engine_events), iced::event::listen_with(ui_events), iced::system::theme_changes().map(Message::SystemTheme)];
         if self.downloads.active() {
             subs.push(iced::time::every(std::time::Duration::from_millis(400)).map(|_| Message::Tick));
+        }
+        if self.settings.snowflake.enabled {
+            subs.push(iced::time::every(std::time::Duration::from_secs(3)).map(|_| Message::SnowflakeTick));
         }
         subs.push(iced::time::every(std::time::Duration::from_secs(60)).map(|_| Message::SleepCheck));
         if self.is_animating() {
@@ -582,7 +626,7 @@ impl App {
         if let Some(sp) = &tab.split {
             engine.load(sp.view, url);
         } else {
-            let view = engine.create_view(w, h, private);
+            let view = engine.create_view(w, h, private || tab.private);
             engine.resize(view, w, h, scale);
             engine.load(view, url);
             tab.split = Some(Split { view, url: url.to_owned(), frame: None });
@@ -629,14 +673,33 @@ impl App {
     }
 
     fn create_tab(&mut self, space: usize, url: &str) -> Tab {
+        self.create_tab_with(space, url, false)
+    }
+
+    fn create_tab_with(&mut self, space: usize, url: &str, private: bool) -> Tab {
         if url.starts_with(SETTINGS_URL) {
             return new_tab_model(None, url, Instant::now());
         }
         let (w, h) = self.physical_page_size();
-        let view = self.engine.create_view(w, h, self.private_space(space));
+        let view = self.engine.create_view(w, h, private || self.private_space(space));
         self.engine.resize(view, w, h, self.window_scale as f64);
         self.engine.load(view, url);
-        new_tab_model(Some(view), url, Instant::now())
+        let mut tab = new_tab_model(Some(view), url, Instant::now());
+        tab.private = private;
+        tab
+    }
+
+    /// Nouvel onglet de navigation privée : vue sans cookies ni historique persistants, jamais restaurée.
+    fn open_private_tab(&mut self) -> Task<Message> {
+        let space = self.space;
+        let tab = self.create_tab_with(space, "https://duckduckgo.com/", true);
+        let s = &mut self.spaces[space];
+        s.tabs.push(tab);
+        s.active = s.tabs.len() - 1;
+        self.active_pin = None;
+        self.after_tab_change();
+        self.address = Some(String::new());
+        operation::focus(ADDRESS_ID)
     }
 
     fn open_in_new_tab(&mut self, url: &str) {
@@ -659,6 +722,9 @@ impl App {
 
     fn open_target(&mut self, target: Target, new_tab: bool) {
         let url = target.as_str().to_owned();
+        if url.ends_with("#snowflakes") {
+            self.section = Section::Snowflakes;
+        }
         if let Some(link) = url.strip_prefix(crate::omnibox::DOWNLOAD_PREFIX) {
             let dir = self.download_dir();
             let _ = std::fs::create_dir_all(&dir);
@@ -728,6 +794,7 @@ impl App {
     /// Visibilité des vues, taille de la page active, session sauvegardée.
     fn after_tab_change(&mut self) {
         self.address = None;
+        self.notice = None;
         self.wake_current();
         let current = self.current_view();
         let (w, h) = self.physical_page_size();
@@ -760,7 +827,7 @@ impl App {
         let Some(tab) = self.current_mut() else { return };
         tab.last_used = Instant::now();
         if tab.asleep {
-            let view = engine.create_view(w, h, private);
+            let view = engine.create_view(w, h, private || tab.private);
             engine.resize(view, w, h, scale);
             engine.load(view, &tab.url);
             tab.view = Some(view);
@@ -804,7 +871,7 @@ impl App {
                 .enumerate()
                 // Les espaces éphémères ne sont pas restaurés.
                 .map(|(i, s)| SpaceSession {
-                    urls: if self.private_space(i) { Vec::new() } else { s.tabs.iter().map(|t| t.url.clone()).collect() },
+                    urls: if self.private_space(i) { Vec::new() } else { s.tabs.iter().filter(|t| !t.private).map(|t| t.url.clone()).collect() },
                     active: s.active,
                 })
                 .collect(),
@@ -855,6 +922,7 @@ impl App {
             Edit::UiScale(v) => s.appearance.ui_scale = v,
             Edit::DarkIntensity(v) => s.appearance.dark_intensity = v.min(100) as u8,
             Edit::TintLine(v) => s.appearance.site_tint_line = v,
+            Edit::SnowflakeEnabled(v) => s.snowflake.enabled = v,
             Edit::WindowButtons(v) => s.appearance.custom_window_buttons = v,
             Edit::Theme(t) => s.appearance.theme = t,
             Edit::Animations(v) => s.appearance.animations = v,
@@ -983,6 +1051,72 @@ impl App {
 
     // ----- Événements du moteur -----
 
+    /// Message envoyé par un script de la page (voir `pagejs`). N'a d'effet que pour l'onglet affiché.
+    fn on_page_message(&mut self, view: ViewId, tag: &str, data: &str) -> Task<Message> {
+        if self.current_view() != Some(view) {
+            return Task::none();
+        }
+        let host = self.current().map(Tab::host).unwrap_or_default();
+        let command = self.settings.proton_pass.command.clone();
+        match tag {
+            "PEEK" => self.open_split(data),
+            "FORM" if self.settings.proton_pass.autofill && !host.is_empty() => {
+                if let Some((at, list)) = self.pass_cache.get(&host)
+                    && at.elapsed() < std::time::Duration::from_secs(60)
+                {
+                    if !list.is_empty() {
+                        self.notice = Some(Notice::Fill { host, creds: list.clone() });
+                    }
+                    return Task::none();
+                }
+                return Task::perform(
+                    async move {
+                        let h = host.clone();
+                        (host, tokio::task::spawn_blocking(move || crate::pass::lookup_all(&command, &h)).await.unwrap_or_else(|e| Err(e.to_string())))
+                    },
+                    |(h, r)| Message::PassList(h, r),
+                );
+            }
+            "SAVE" if self.settings.proton_pass.autofill && !host.is_empty() => {
+                let Ok(v) = serde_json::from_str::<serde_json::Value>(data) else { return Task::none() };
+                let creds = crate::pass::Credentials {
+                    username: v["u"].as_str().unwrap_or_default().to_owned(),
+                    password: v["p"].as_str().unwrap_or_default().to_owned(),
+                };
+                if creds.password.is_empty() {
+                    return Task::none();
+                }
+                return Task::perform(
+                    async move {
+                        let h = host.clone();
+                        let r = tokio::task::spawn_blocking(move || crate::pass::lookup_all(&command, &h)).await.unwrap_or_else(|e| Err(e.to_string()));
+                        (host, creds, r)
+                    },
+                    |(h, c, r)| Message::PassSavePrompt(h, c, r),
+                );
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn set_snowflake(&mut self, on: bool) -> bool {
+        if on {
+            match self.snowflake.start() {
+                Ok(()) => self.snowflake_error = None,
+                Err(e) => {
+                    self.snowflake_error = Some(e);
+                    return false;
+                }
+            }
+        } else {
+            self.snowflake.stop();
+            self.snowflake_error = None;
+        }
+        self.snowflake_running = on;
+        true
+    }
+
     fn on_engine(&mut self, event: Event) -> Task<Message> {
         let view = match &event {
             Event::Frame { view, .. } | Event::Title { view, .. } | Event::Url { view, .. } | Event::LoadFinish { view, .. } => Some(*view),
@@ -1001,12 +1135,12 @@ impl App {
             }
             return Task::none();
         }
-        if let Event::Title { title, .. } = &event
-            && let Some(url) = title.strip_prefix(crate::pagejs::PEEK_TAG)
+        if let Event::Title { view, title } = &event
+            && let Some(rest) = title.strip_prefix(crate::pagejs::MSG_PREFIX)
         {
-            let url = url.to_owned();
-            self.open_split(&url);
-            return Task::none();
+            let (tag, data) = rest.split_once(':').unwrap_or((rest, ""));
+            let (view, tag, data) = (*view, tag.to_owned(), data.to_owned());
+            return self.on_page_message(view, &tag, &data);
         }
         match event {
             Event::Ready => {
@@ -1059,6 +1193,9 @@ impl App {
                     tab.url = url.clone();
                 }
                 self.engine.run_javascript(view, crate::pagejs::APPLY_ZAPS);
+                if self.settings.proton_pass.autofill {
+                    self.engine.run_javascript(view, crate::pagejs::FORMS);
+                }
                 if self.settings.appearance.force_dark != ForceDark::Never {
                     self.engine.run_javascript(view, &crate::pagejs::dark_intensity(self.settings.appearance.dark_intensity));
                 }
@@ -1282,6 +1419,7 @@ impl App {
                     );
                 }
             }
+            Action::PrivateTab => return self.open_private_tab(),
             Action::SplitView => {
                 if self.current().is_some_and(|t| t.split.is_some()) {
                     self.close_split();
@@ -1484,6 +1622,55 @@ impl App {
                 self.send_mouse(MouseKind::Move, MouseButton::None, (0.0, 0.0));
             }
             Message::CloseSplit => self.close_split(),
+            Message::NewPrivateTab => return self.open_private_tab(),
+            Message::SnowflakeTick => {
+                self.snowflake_running = self.snowflake.running();
+                self.snowflake_summary = self.snowflake.summary();
+                if !self.snowflake_running && self.snowflake_error.is_none() {
+                    self.snowflake_error = self.snowflake.last_line();
+                }
+            }
+            Message::NoticeDismiss => self.notice = None,
+            Message::NoticeFill(i) => {
+                if let Some(Notice::Fill { creds, .. }) = self.notice.take()
+                    && let (Some(c), Some(view)) = (creds.get(i), self.current_view())
+                {
+                    self.engine.run_javascript(view, &crate::pass::fill_script(c));
+                }
+            }
+            Message::NoticeSave => {
+                if let Some(Notice::Save { host, creds }) = self.notice.take() {
+                    let command = self.settings.proton_pass.save_command.clone();
+                    self.notice = Some(Notice::Info("Enregistrement dans Proton Pass…".into()));
+                    return Task::perform(
+                        async move { tokio::task::spawn_blocking(move || crate::pass::save(&command, &host, &creds)).await.unwrap_or_else(|e| Err(e.to_string())) },
+                        Message::PassSaved,
+                    );
+                }
+            }
+            Message::PassList(host, result) => match result {
+                Ok(list) => {
+                    self.pass_cache.insert(host.clone(), (Instant::now(), list.clone()));
+                    if !list.is_empty() && self.current().is_some_and(|t| t.host() == host) {
+                        self.notice = Some(Notice::Fill { host, creds: list });
+                    }
+                }
+                Err(e) => self.pass_error = Some(e),
+            },
+            Message::PassSavePrompt(host, creds, result) => match result {
+                Ok(list) if !list.contains(&creds) && self.current().is_some_and(|t| t.host() == host) => {
+                    self.notice = Some(Notice::Save { host, creds });
+                }
+                Err(e) => self.pass_error = Some(e),
+                _ => {}
+            },
+            Message::PassSaved(result) => {
+                self.pass_cache.clear();
+                self.notice = Some(Notice::Info(match result {
+                    Ok(()) => "Identifiant enregistré dans Proton Pass".into(),
+                    Err(e) => format!("Échec de l'enregistrement : {e}"),
+                }));
+            }
             Message::CancelDownload(i) => self.downloads.cancel(i),
             Message::PassResult(view, result) => match result {
                 Ok(c) => self.engine.run_javascript(view, &crate::pass::fill_script(&c)),
@@ -1544,6 +1731,11 @@ impl App {
             // Rien à faire : le message sert à redessiner pendant une animation.
             Message::Tick => {}
             Message::SleepCheck => self.sleep_idle_tabs(),
+            Message::Edit(Edit::SnowflakeEnabled(v)) => {
+                if self.set_snowflake(v) {
+                    return self.apply_edit(Edit::SnowflakeEnabled(v));
+                }
+            }
             Message::Edit(edit) => return self.apply_edit(edit),
             Message::Section(s) => self.section = s,
             Message::SettingsSearch(q) => {

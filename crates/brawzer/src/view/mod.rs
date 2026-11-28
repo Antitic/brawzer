@@ -36,6 +36,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
         Overlay::Downloads => layers.push(overlays::downloads(app)),
         Overlay::None => {}
     }
+    if let Some(n) = overlays::notice(app) {
+        layers.push(n);
+    }
     if app.settings.appearance.custom_window_buttons {
         layers.push(window_controls());
     }

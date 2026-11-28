@@ -88,6 +88,9 @@ pub fn resolve(input: &str, engine: &SearchEngine, https_only: bool, clean_urls:
     if input.is_empty() {
         return None;
     }
+    if input.eq_ignore_ascii_case("about:snowflakes") || input.eq_ignore_ascii_case("about:snowflake") {
+        return Some(Target::Internal("about:settings#snowflakes".into()));
+    }
     if input.eq_ignore_ascii_case("about:settings") || input.starts_with("about:settings#") {
         return Some(Target::Internal(input.to_ascii_lowercase()));
     }
