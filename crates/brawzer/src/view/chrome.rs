@@ -155,12 +155,12 @@ pub fn top(app: &App) -> Element<'_, Message> {
         let grow = tab.shown.interpolate(0.4, 1.0, now);
         let content = row![
             favicon(tab, 16.0),
-            text(tab.label().to_owned())
+            container(text(tab.label().to_owned())
                 .size(12)
                 .font(if active { SANS_MEDIUM } else { theme::SANS })
                 .color(if active { p.fg } else { p.fg2 })
                 .wrapping(iced::widget::text::Wrapping::None)
-                .width(Length::Fill),
+                ).width(Length::Fill).clip(true),
             button(icon(Icon::Close, 12.0, p.fg2)).padding(2).style(theme::flat).on_press(Message::CloseTab(i)),
         ]
         .spacing(8)
@@ -175,7 +175,6 @@ pub fn top(app: &App) -> Element<'_, Message> {
         );
     }
     tabs = tabs.push(button(container(icon(Icon::Plus, 15.0, p.fg2)).center(28)).padding(0).style(theme::flat).on_press(Message::NewTab));
-    tabs = tabs.push(button(container(icon(Icon::EyeOff, 14.0, p.fg2)).center(28)).padding(0).style(theme::flat).on_press(Message::NewPrivateTab));
 
     let space_settings = &app.settings.tabs.spaces[app.space];
     let strip = row![
@@ -291,11 +290,11 @@ pub fn sidebar(app: &App) -> Element<'_, Message> {
         let reveal = tab.shown.interpolate(0.0, 1.0, now);
         let content = row![
             favicon(tab, 20.0),
-            text(tab.label().to_owned())
+            container(text(tab.label().to_owned())
                 .size(13)
                 .font(if active { SANS_MEDIUM } else { theme::SANS })
                 .wrapping(iced::widget::text::Wrapping::None)
-                .width(Length::Fill),
+                ).width(Length::Fill).clip(true),
             button(icon(Icon::Close, 13.0, p.fg2)).padding(2).style(theme::flat).on_press(Message::CloseTab(i)),
         ]
         .spacing(10)
@@ -326,18 +325,6 @@ pub fn sidebar(app: &App) -> Element<'_, Message> {
         .style(theme::flat)
         .on_press(Message::NewTab),
     );
-    list = list.push(
-        button(
-            container(row![icon(Icon::EyeOff, 15.0, p.fg2), text("Nouvel onglet privé").size(13).color(p.fg2)].spacing(10).align_y(Vertical::Center))
-                .height(Length::Fill)
-                .align_y(Vertical::Center),
-        )
-        .padding([0, 10])
-        .width(Length::Fill)
-        .height(36)
-        .style(theme::flat)
-        .on_press(Message::NewPrivateTab),
-    );
     let list = container(list).padding(Padding { left: 8.0 + offset.max(0.0), right: 8.0 + (-offset).max(0.0), ..Padding::ZERO });
 
     // Espaces : un sélecteur segmenté avec un point de couleur.
@@ -347,15 +334,19 @@ pub fn sidebar(app: &App) -> Element<'_, Message> {
         seg = seg.push(
             button(
                 container(
-                    row![dot(rgb(s.color), 7.0), text(s.name.clone()).size(12).font(if active { SANS_MEDIUM } else { theme::SANS })]
-                        .spacing(6)
-                        .align_y(Vertical::Center),
+                    if active || app.settings.tabs.spaces.len() <= 3 {
+                        row![dot(rgb(s.color), 7.0), container(text(s.name.clone()).size(12).font(if active { SANS_MEDIUM } else { theme::SANS }).wrapping(iced::widget::text::Wrapping::None)).clip(true)]
+                            .spacing(6)
+                            .align_y(Vertical::Center)
+                    } else {
+                        row![dot(rgb(s.color), 7.0)]
+                    },
                 )
                 .center_x(Length::Fill)
                 .center_y(Length::Fill),
             )
             .padding([0, 4])
-            .width(Length::Fill)
+            .width(if active { Length::FillPortion(3) } else { Length::FillPortion(1) })
             .height(26)
             .style(theme::segment(active))
             .on_press(Message::SelectSpace(i)),

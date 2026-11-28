@@ -32,6 +32,12 @@ pub struct Split {
     pub frame: Option<image::Handle>,
 }
 
+pub static PRIVATE_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn is_private_window() -> bool {
+    PRIVATE_WINDOW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub struct Tab {
     /// Onglet de navigation privée : cookies et historique jetés à la fermeture.
     pub private: bool,
@@ -243,16 +249,21 @@ pub struct App {
     pub downloads: crate::downloads::Downloads,
     /// Dernière erreur de Proton Pass, affichée dans les réglages.
     pub pass_error: Option<String>,
+    pub pass_message: Option<String>,
+    pub vault_path: String,
     pub notice: Option<Notice>,
     pub pass_cache: std::collections::HashMap<String, (Instant, Vec<crate::pass::Credentials>)>,
     pub snowflake: crate::snowflake::Snowflake,
     pub snowflake_running: bool,
     pub snowflake_summary: Option<String>,
     pub snowflake_error: Option<String>,
+    pub snowflake_stats: crate::snowflake::Stats,
+    pub snowflake_uptime: Option<std::time::Duration>,
     pub history: Vec<crate::history::Entry>,
     pub history_query: String,
     pub tor_status: Option<crate::tor::Status>,
     pub tor_circuits: u32,
+    pub tor_error: Option<String>,
     pub bridges_content: iced::widget::text_editor::Content,
     pub cursor: Point,
     /// Panneau qui reçoit la souris et le clavier : 0 la page, 1 le second panneau.
@@ -282,6 +293,8 @@ pub enum Message {
     PinActiveTab,
     SelectSpace(usize),
     NewSpace,
+    ImportVault,
+    VaultPath(String),
     Back,
     Forward,
     Reload,
@@ -300,12 +313,12 @@ pub enum Message {
     SplitMoved(Point),
     CloseSplit,
     CancelDownload(usize),
-    NewPrivateTab,
     SnowflakeTick,
     TorTick,
     HistoryQuery(String),
     ClearHistory,
     TorNewCircuit,
+    ApplyBridges,
     BridgesAction(iced::widget::text_editor::Action),
     AboutName(String, String),
     NoticeDismiss,
@@ -358,7 +371,6 @@ pub enum Edit {
     Layout(Layout),
     SidebarWidth(u32),
     UiScale(u32),
-    DarkIntensity(u32),
     SnowflakeEnabled(bool),
     TorEnabled(bool),
     TorBridges(bool),
@@ -379,7 +391,6 @@ pub enum Edit {
     DnsEncrypted(bool),
     DnsProvider(DnsProvider),
     PassAutofill(bool),
-    PassTotp(bool),
     AutoCheckUpdates(bool),
     Channel(Channel),
     SiteShield(String, bool),
@@ -424,8 +435,8 @@ pub fn start_engine(settings: &Settings) -> Arc<dyn Engine> {
     let (tx, rx) = mpsc::unbounded();
     EVENTS.get_or_init(|| Mutex::new(None)).lock().expect("canal du moteur").replace(rx);
     let mut args = blocker::ladybird_args(settings);
-    // Avec Tor, les noms sont résolus par le réseau Tor (socks5h) : pas de DNS à part.
-    if !settings.tor.enabled {
+    // Avec le routeur local (socks5h), les noms sont résolus par lui : DNS-over-TLS en direct, ou par Tor.
+    if crate::tor::get().is_none() {
         args.extend(brawzer_privacy::dns::ladybird_args(&settings.dns));
     }
     args.extend(brawzer_privacy::fingerprint::ladybird_args(settings.privacy.anti_fingerprinting));
@@ -513,16 +524,21 @@ impl App {
             page_size: Size::new(1024.0, 700.0),
             pane: 0,
             pass_error: None,
+            pass_message: None,
+            vault_path: String::new(),
             notice: None,
             pass_cache: Default::default(),
             snowflake: Default::default(),
             snowflake_running: false,
             snowflake_summary: None,
             snowflake_error: None,
+            snowflake_stats: Default::default(),
+            snowflake_uptime: None,
             history: crate::history::load(),
             history_query: String::new(),
             tor_status: None,
             tor_circuits: 0,
+            tor_error: None,
             bridges_content: iced::widget::text_editor::Content::with_text(&settings_bridges),
             downloads: Default::default(),
             shift: false,
@@ -708,7 +724,7 @@ impl App {
     // ----- Onglets -----
 
     fn private_space(&self, space: usize) -> bool {
-        !self.settings.tabs.spaces.get(space).is_some_and(|s| s.keep_session_cookies)
+        is_private_window() || !self.settings.tabs.spaces.get(space).is_some_and(|s| s.keep_session_cookies)
     }
 
     fn create_tab(&mut self, space: usize, url: &str) -> Tab {
@@ -728,17 +744,12 @@ impl App {
         tab
     }
 
-    /// Nouvel onglet de navigation privée : vue sans cookies ni historique persistants, jamais restaurée.
+    /// Nouvelle fenêtre de navigation privée : un autre Brawzer, avec un profil temporaire.
     fn open_private_tab(&mut self) -> Task<Message> {
-        let space = self.space;
-        let tab = self.create_tab_with(space, "https://duckduckgo.com/", true);
-        let s = &mut self.spaces[space];
-        s.tabs.push(tab);
-        s.active = s.tabs.len() - 1;
-        self.active_pin = None;
-        self.after_tab_change();
-        self.address = Some(String::new());
-        operation::focus(ADDRESS_ID)
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::process::Command::new(exe).arg("--private").spawn();
+        }
+        Task::none()
     }
 
     fn open_in_new_tab(&mut self, url: &str) {
@@ -965,17 +976,10 @@ impl App {
             Edit::Layout(l) => s.appearance.layout = l,
             Edit::SidebarWidth(w) => s.appearance.sidebar_width = w,
             Edit::UiScale(v) => s.appearance.ui_scale = v,
-            Edit::DarkIntensity(v) => s.appearance.dark_intensity = v.min(100) as u8,
             Edit::TintLine(v) => s.appearance.site_tint_line = v,
             Edit::SnowflakeEnabled(v) => s.snowflake.enabled = v,
-            Edit::TorEnabled(v) => {
-                s.tor.enabled = v;
-                needs_restart = true;
-            }
-            Edit::TorBridges(v) => {
-                s.tor.use_bridges = v;
-                needs_restart = true;
-            }
+            Edit::TorEnabled(v) => s.tor.enabled = v,
+            Edit::TorBridges(v) => s.tor.use_bridges = v,
             Edit::WindowButtons(v) => s.appearance.custom_window_buttons = v,
             Edit::Theme(t) => s.appearance.theme = t,
             Edit::Animations(v) => s.appearance.animations = v,
@@ -1014,7 +1018,6 @@ impl App {
                 s.dns.provider = p;
             }
             Edit::PassAutofill(v) => s.proton_pass.autofill = v,
-            Edit::PassTotp(v) => s.proton_pass.copy_totp_after_fill = v,
             Edit::AutoCheckUpdates(v) => s.updates.auto_check = v,
             Edit::Channel(c) => s.updates.channel = c,
             Edit::SiteShield(host, enabled) => {
@@ -1111,7 +1114,6 @@ impl App {
             return Task::none();
         }
         let host = self.current().map(Tab::host).unwrap_or_default();
-        let command = self.settings.proton_pass.command.clone();
         match tag {
             "PEEK" => self.open_split(data),
             "FORM" if self.settings.proton_pass.autofill && !host.is_empty() => {
@@ -1126,7 +1128,7 @@ impl App {
                 return Task::perform(
                     async move {
                         let h = host.clone();
-                        (host, tokio::task::spawn_blocking(move || crate::pass::lookup_all(&command, &h)).await.unwrap_or_else(|e| Err(e.to_string())))
+                        (host, tokio::task::spawn_blocking(move || crate::pass::lookup_all(&h)).await.unwrap_or_else(|e| Err(e.to_string())))
                     },
                     |(h, r)| Message::PassList(h, r),
                 );
@@ -1143,7 +1145,7 @@ impl App {
                 return Task::perform(
                     async move {
                         let h = host.clone();
-                        let r = tokio::task::spawn_blocking(move || crate::pass::lookup_all(&command, &h)).await.unwrap_or_else(|e| Err(e.to_string()));
+                        let r = tokio::task::spawn_blocking(move || crate::pass::lookup_all(&h)).await.unwrap_or_else(|e| Err(e.to_string()));
                         (host, creds, r)
                     },
                     |(h, c, r)| Message::PassSavePrompt(h, c, r),
@@ -1258,9 +1260,6 @@ impl App {
                 self.engine.run_javascript(view, crate::pagejs::APPLY_ZAPS);
                 if self.settings.proton_pass.autofill {
                     self.engine.run_javascript(view, crate::pagejs::FORMS);
-                }
-                if self.settings.appearance.force_dark != ForceDark::Never {
-                    self.engine.run_javascript(view, &crate::pagejs::dark_intensity(self.settings.appearance.dark_intensity));
                 }
                 if self.settings.privacy.anti_fingerprinting {
                     self.engine.run_javascript(view, crate::pagejs::ANTI_FP);
@@ -1430,8 +1429,21 @@ impl App {
         match action {
             Action::NewTab => return self.open_new_tab_ui(),
             Action::CloseTab => {
-                let i = self.space().active;
-                self.close_tab(i);
+                if let Some(i) = self.active_pin.take() {
+                    // Un onglet épinglé se ferme aussi : il se rouvre au prochain clic sur son raccourci.
+                    if let Some(tab) = self.pins.get_mut(i).and_then(Option::take)
+                        && let Some(view) = tab.view
+                    {
+                        self.engine.close_view(view);
+                        if let Some(sp) = &tab.split {
+                            self.engine.close_view(sp.view);
+                        }
+                    }
+                    self.after_tab_change();
+                } else {
+                    let i = self.space().active;
+                    self.close_tab(i);
+                }
             }
             Action::ReopenClosedTab => {
                 if let Some(url) = self.spaces[self.space].closed.pop() {
@@ -1474,10 +1486,9 @@ impl App {
             Action::FillPassword => {
                 if let Some(view) = self.current_view() {
                     let host = self.current().map(|t| t.host()).unwrap_or_default();
-                    let command = self.settings.proton_pass.command.clone();
-                    self.pass_error = None;
+                                self.pass_error = None;
                     return Task::perform(
-                        async move { tokio::task::spawn_blocking(move || crate::pass::lookup(&command, &host)).await.unwrap_or_else(|e| Err(e.to_string())) },
+                        async move { tokio::task::spawn_blocking(move || crate::pass::lookup(&host)).await.unwrap_or_else(|e| Err(e.to_string())) },
                         move |r| Message::PassResult(view, r),
                     );
                 }
@@ -1685,10 +1696,11 @@ impl App {
                 self.send_mouse(MouseKind::Move, MouseButton::None, (0.0, 0.0));
             }
             Message::CloseSplit => self.close_split(),
-            Message::NewPrivateTab => return self.open_private_tab(),
             Message::SnowflakeTick => {
                 self.snowflake_running = self.snowflake.running();
                 self.snowflake_summary = self.snowflake.summary();
+                self.snowflake_stats = self.snowflake.stats();
+                self.snowflake_uptime = self.snowflake.uptime();
                 if !self.snowflake_running && self.snowflake_error.is_none() {
                     self.snowflake_error = self.snowflake.last_line();
                 }
@@ -1704,6 +1716,12 @@ impl App {
                     self.tor_circuits = t.circuits();
                 }
             }
+            Message::ApplyBridges => {
+                if let Some(t) = crate::tor::get() {
+                    let lines = if self.settings.tor.use_bridges { crate::tor::bridge_lines(&self.settings.tor.bridges) } else { Vec::new() };
+                    self.tor_error = t.apply_bridges(lines).err();
+                }
+            }
             Message::TorNewCircuit => {
                 if let Some(t) = crate::tor::get() {
                     t.new_circuit();
@@ -1716,7 +1734,6 @@ impl App {
                 self.bridges_content.perform(action);
                 if edit {
                     self.settings.tor.bridges = self.bridges_content.text();
-                    self.restart_needed = true;
                     self.save_settings();
                 }
             }
@@ -1739,10 +1756,9 @@ impl App {
             }
             Message::NoticeSave => {
                 if let Some(Notice::Save { host, creds }) = self.notice.take() {
-                    let command = self.settings.proton_pass.save_command.clone();
                     self.notice = Some(Notice::Info("Enregistrement dans Proton Pass…".into()));
                     return Task::perform(
-                        async move { tokio::task::spawn_blocking(move || crate::pass::save(&command, &host, &creds)).await.unwrap_or_else(|e| Err(e.to_string())) },
+                        async move { tokio::task::spawn_blocking(move || crate::pass::save(&host, &creds)).await.unwrap_or_else(|e| Err(e.to_string())) },
                         Message::PassSaved,
                     );
                 }
@@ -1830,6 +1846,29 @@ impl App {
             // Rien à faire : le message sert à redessiner pendant une animation.
             Message::Tick => {}
             Message::SleepCheck => self.sleep_idle_tabs(),
+            Message::Edit(Edit::TorEnabled(v)) => {
+                let Some(t) = crate::tor::get() else {
+                    self.tor_error = Some("le routeur local n'a pas pu démarrer".into());
+                    return Task::none();
+                };
+                let lines = if self.settings.tor.use_bridges { crate::tor::bridge_lines(&self.settings.tor.bridges) } else { Vec::new() };
+                match t.set_enabled(v, lines) {
+                    Ok(()) => {
+                        self.tor_error = None;
+                        self.tor_status = Some(t.status());
+                        return Task::batch([self.apply_edit(Edit::TorEnabled(v)), Task::done(Message::Reload)]);
+                    }
+                    Err(e) => self.tor_error = Some(e),
+                }
+            }
+            Message::ImportVault => {
+                self.pass_message = Some(match crate::pass::import(&self.vault_path) {
+                    Ok(n) => format!("{n} identifiant(s) importé(s)"),
+                    Err(e) => format!("Échec : {e}"),
+                });
+                self.pass_cache.clear();
+            }
+            Message::VaultPath(p) => self.vault_path = p,
             Message::Edit(Edit::SnowflakeEnabled(v)) => {
                 if self.set_snowflake(v) {
                     return self.apply_edit(Edit::SnowflakeEnabled(v));

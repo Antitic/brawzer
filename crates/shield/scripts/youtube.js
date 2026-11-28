@@ -23,6 +23,20 @@
   const parse = JSON.parse;
   JSON.parse = function (...args) { return prune(parse.apply(this, args)); };
 
+  // Requêtes du lecteur faites après l'injection (changement de vidéo sans rechargement) : on les nettoie aussi.
+  const nativeFetch = window.fetch;
+  window.fetch = async function (...args) {
+    const response = await nativeFetch.apply(this, args);
+    try {
+      const url = String((args[0] && args[0].url) || args[0]);
+      if (url.includes('/youtubei/v1/player') || url.includes('/youtubei/v1/next') || url.includes('/get_watch')) {
+        const data = prune(await response.clone().json());
+        return new Response(JSON.stringify(data), { status: response.status, statusText: response.statusText, headers: response.headers });
+      }
+    } catch (_) { /* pas du JSON : on rend la réponse telle quelle */ }
+    return response;
+  };
+
   const json = Response.prototype.json;
   Response.prototype.json = function (...args) { return json.apply(this, args).then(prune); };
 
@@ -64,10 +78,11 @@
       video.muted = true;
       video.playbackRate = 16;
       video.currentTime = video.duration;
+      video.play && video.play().catch(() => {});
     }
-    const button = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');
-    if (button) button.click();
+    for (const b of document.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-skip-button-container button')) b.click();
+    document.querySelectorAll('.ytp-ad-overlay-close-button, .ytp-ad-text-overlay').forEach((e) => e.remove());
   };
   new MutationObserver(skip).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  setInterval(skip, 500);
+  setInterval(skip, 150);
 })();

@@ -13,38 +13,142 @@ pub struct Credentials {
     pub password: String,
 }
 
-pub fn lookup(command: &str, host: &str) -> Result<Credentials, String> {
-    lookup_all(command, host)?.into_iter().next().ok_or_else(|| format!("aucun identifiant pour {host}"))
+/// Un identifiant du coffre intégré, avec les adresses où il sert.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Entry {
+    pub urls: Vec<String>,
+    pub username: String,
+    pub password: String,
+}
+
+fn vault_path() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
+    let data = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
+    Some(data.join("brawzer/vault.json"))
+}
+
+fn load_vault() -> Vec<Entry> {
+    vault_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn save_vault(entries: &[Entry]) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let p = vault_path().ok_or("dossier personnel introuvable")?;
+    std::fs::create_dir_all(p.parent().ok_or("chemin invalide")?).map_err(|e| e.to_string())?;
+    let tmp = p.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec(entries).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    // Lisible par toi seul.
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, p).map_err(|e| e.to_string())
 }
 
 /// Tous les identifiants enregistrés pour ce site.
-pub fn lookup_all(command: &str, host: &str) -> Result<Vec<Credentials>, String> {
-    let mut parts = command.split_whitespace();
-    let program = parts.next().ok_or("commande vide")?;
-    let out = std::process::Command::new(program)
-        .args(parts)
-        .output()
-        .map_err(|e| format!("{program} : {e} (Proton Pass CLI est-il installé et connecté ?)"))?;
-    if !out.status.success() {
-        return Err(format!("{program} : {}", String::from_utf8_lossy(&out.stderr).trim()));
+pub fn lookup_all(host: &str) -> Result<Vec<Credentials>, String> {
+    let mut out: Vec<Credentials> = Vec::new();
+    for e in load_vault().into_iter().filter(|e| e.urls.iter().any(|u| host_matches(u, host))) {
+        let c = Credentials { username: e.username, password: e.password };
+        if !out.contains(&c) {
+            out.push(c);
+        }
     }
-    let json: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("sortie illisible : {e}"))?;
-    let mut all = Vec::new();
-    find_all(&json, host, &mut all);
-    Ok(all)
+    Ok(out)
 }
 
-/// Enregistre un nouvel identifiant avec `save_command` (lancée par `sh -c`, valeurs dans l'environnement).
-pub fn save(command: &str, host: &str, c: &Credentials) -> Result<(), String> {
-    let out = std::process::Command::new("sh")
-        .arg("-c")
-        .arg(command)
-        .env("BRZ_HOST", host)
-        .env("BRZ_USER", &c.username)
-        .env("BRZ_PASS", &c.password)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()) }
+pub fn lookup(host: &str) -> Result<Credentials, String> {
+    lookup_all(host)?.into_iter().next().ok_or_else(|| format!("aucun identifiant pour {host}"))
+}
+
+/// Ajoute un identifiant au coffre.
+pub fn save(host: &str, c: &Credentials) -> Result<(), String> {
+    let mut all = load_vault();
+    all.push(Entry { urls: vec![format!("https://{host}")], username: c.username.clone(), password: c.password.clone() });
+    save_vault(&all)
+}
+
+/// Importe un export de Proton Pass (JSON ou CSV) ou de la plupart des gestionnaires (CSV avec url, username, password).
+pub fn import(path: &str) -> Result<usize, String> {
+    let text = std::fs::read_to_string(path.trim()).map_err(|e| format!("{path} : {e}"))?;
+    let new: Vec<Entry> = if text.trim_start().starts_with(['{', '[']) {
+        let json: Value = serde_json::from_str(&text).map_err(|e| format!("JSON illisible : {e}"))?;
+        let mut out = Vec::new();
+        extract(&json, &mut out);
+        out
+    } else {
+        parse_csv(&text)
+    };
+    if new.is_empty() {
+        return Err("aucun identifiant trouvé dans ce fichier".into());
+    }
+    let mut all = load_vault();
+    let mut added = 0;
+    for e in new {
+        if !all.contains(&e) {
+            all.push(e);
+            added += 1;
+        }
+    }
+    save_vault(&all)?;
+    Ok(added)
+}
+
+fn extract(v: &Value, out: &mut Vec<Entry>) {
+    match v {
+        Value::Object(map) => {
+            let mut urls = vec![];
+            let (mut user, mut pass) = (None, None);
+            collect(v, &mut urls, &mut user, &mut pass);
+            if let Some(p) = pass {
+                out.push(Entry { urls, username: user.unwrap_or_default(), password: p });
+                return;
+            }
+            map.values().for_each(|c| extract(c, out));
+        }
+        Value::Array(a) => a.iter().for_each(|c| extract(c, out)),
+        _ => {}
+    }
+}
+
+fn csv_rows(text: &str) -> Vec<Vec<String>> {
+    let (mut rows, mut row, mut field, mut quoted) = (Vec::new(), Vec::new(), String::new(), false);
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (c, quoted) {
+            ('"', true) if chars.peek() == Some(&'"') => {
+                field.push('"');
+                chars.next();
+            }
+            ('"', _) => quoted = !quoted,
+            (',', false) => row.push(std::mem::take(&mut field)),
+            ('\n', false) => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            ('\r', false) => {}
+            (c, _) => field.push(c),
+        }
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    rows
+}
+
+fn parse_csv(text: &str) -> Vec<Entry> {
+    let rows = csv_rows(text);
+    let Some(head) = rows.first() else { return Vec::new() };
+    let col = |names: &[&str]| head.iter().position(|h| names.iter().any(|n| h.trim().eq_ignore_ascii_case(n)));
+    let (url, user, email, pass) = (col(&["url", "login_uri", "website"]), col(&["username", "login_username"]), col(&["email"]), col(&["password", "login_password"]));
+    let Some(pass) = pass else { return Vec::new() };
+    rows[1..]
+        .iter()
+        .filter_map(|r| {
+            let get = |i: Option<usize>| i.and_then(|i| r.get(i)).map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+            let password = get(Some(pass))?;
+            let username = get(user).or_else(|| get(email)).unwrap_or_default();
+            Some(Entry { urls: get(url).into_iter().collect(), username, password })
+        })
+        .collect()
 }
 
 fn host_matches(value: &str, host: &str) -> bool {
@@ -52,35 +156,6 @@ fn host_matches(value: &str, host: &str) -> bool {
     let h = h.trim_start_matches("www.");
     let host = host.trim_start_matches("www.");
     !h.is_empty() && (h == host || host.ends_with(&format!(".{h}")))
-}
-
-#[cfg(test)]
-fn find(v: &Value, host: &str) -> Option<Credentials> {
-    let mut all = Vec::new();
-    find_all(v, host, &mut all);
-    all.into_iter().next()
-}
-
-fn find_all(v: &Value, host: &str, out: &mut Vec<Credentials>) {
-    match v {
-        Value::Object(map) => {
-            let mut urls = vec![];
-            let (mut user, mut pass) = (None, None);
-            collect(v, &mut urls, &mut user, &mut pass);
-            if let (Some(u), Some(p)) = (user, pass)
-                && urls.iter().any(|x| host_matches(x, host))
-            {
-                let c = Credentials { username: u, password: p };
-                if !out.contains(&c) {
-                    out.push(c);
-                }
-                return;
-            }
-            map.values().for_each(|c| find_all(c, host, out));
-        }
-        Value::Array(items) => items.iter().for_each(|c| find_all(c, host, out)),
-        _ => {}
-    }
 }
 
 /// Parcourt un élément pour y trouver ses adresses, son identifiant et son mot de passe.
@@ -93,9 +168,9 @@ fn collect(v: &Value, urls: &mut Vec<String>, user: &mut Option<String>, pass: &
                     Value::String(s) if !s.is_empty() => {
                         if k.contains("url") || k.contains("website") || k == "urls" {
                             urls.push(s.clone());
-                        } else if k == "password" {
+                        } else if k == "password" || k == "itempassword" {
                             *pass = Some(s.clone());
-                        } else if (k == "username" || k == "email") && (user.is_none() || k == "username") {
+                        } else if (k.contains("username") || k.contains("email")) && (user.is_none() || k.contains("username")) {
                             *user = Some(s.clone());
                         }
                     }
@@ -136,15 +211,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn finds_credentials_in_nested_json() {
+    fn imports_proton_json_and_csv() {
         let json: Value = serde_json::from_str(
-            r#"{"items":[{"id":1,"content":{"login":{"urls":["https://example.org"],"username":"a","password":"x"}}},
-                {"id":2,"content":{"login":{"urls":["https://www.github.com/login"],"email":"me@x.org","username":"me","password":"s3cret"}}}]}"#,
+            r#"{"vaults":{"v":{"items":[{"data":{"type":"login","content":{"itemUsername":"me","itemEmail":"me@x.org","password":"s3cret","urls":["https://www.github.com/login"]}}}]}}}"#,
         )
         .unwrap();
-        assert_eq!(find(&json, "github.com"), Some(Credentials { username: "me".into(), password: "s3cret".into() }));
-        assert_eq!(find(&json, "gist.github.com").map(|c| c.password), Some("s3cret".into()));
-        assert_eq!(find(&json, "other.com"), None);
+        let mut out = Vec::new();
+        extract(&json, &mut out);
+        assert_eq!(out, vec![Entry { urls: vec!["https://www.github.com/login".into()], username: "me".into(), password: "s3cret".into() }]);
+        let csv = "type,name,url,email,username,password,note\nlogin,GH,https://github.com,a@b.c,,\"p,w\"\"d\",\n";
+        let e = parse_csv(csv);
+        assert_eq!(e[0].username, "a@b.c");
+        assert_eq!(e[0].password, "p,w\"d");
+        assert!(host_matches(&e[0].urls[0], "gist.github.com"));
     }
 
     #[test]

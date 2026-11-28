@@ -232,11 +232,6 @@ fn appearance(app: &App) -> Element<'_, Message> {
                     a.site_tint_line,
                     Edit::TintLine(!a.site_tint_line)
                 ),
-                item(
-                    "Luminosité du mode sombre",
-                    Some("Assombrit un peu plus les pages en mode sombre forcé".into()),
-                    slider_control(0..=100, a.dark_intensity as u32, " %", |v| Message::Edit(Edit::DarkIntensity(v)))
-                ),
                 toggle(
                     app,
                     "Boutons de fenêtre Brawzer",
@@ -489,43 +484,37 @@ fn dns(app: &App) -> Element<'_, Message> {
 
 fn proton_pass(app: &App) -> Element<'_, Message> {
     let p = &app.settings.proton_pass;
-    let cli = std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|d| d.join("pass-cli").is_file()));
     column![
-        header("Proton Pass", "Préremplissage des identifiants et des codes 2FA depuis ton coffre Proton Pass."),
-        group(
-            Some("État"),
-            vec![item(
-                "Proton Pass CLI",
-                Some(if cli {
-                    "Détecté sur ce système".into()
-                } else {
-                    "Non détecté : installe l'outil en ligne de commande de Proton Pass".into()
-                }),
-                dot(if cli { pal().green } else { pal().fg3 }, 9.0)
-            )]
+        header(
+            "Proton Pass",
+            "Coffre d'identifiants intégré à Brawzer, rempli par import de ton export Proton Pass. Aucun programme à installer."
         ),
         group(
             Some("Préférences"),
             vec![
                 toggle(
                     app,
-                    "Préremplir automatiquement",
-                    Some("Sur les pages de connexion reconnues"),
+                    "Proposer mes identifiants",
+                    Some("Une notification en haut à gauche quand tu cliques dans un formulaire, et pour enregistrer un nouveau mot de passe"),
                     "autofill",
                     p.autofill,
                     Edit::PassAutofill(!p.autofill)
                 ),
-                toggle(app, "Copier le code 2FA après remplissage", None, "totp", p.copy_totp_after_fill, Edit::PassTotp(!p.copy_totp_after_fill)),
             ]
         ),
-        text(match &app.pass_error {
-            Some(e) => format!("Dernière erreur : {e}"),
-            None => format!("Ctrl+Maj+L remplit le formulaire de la page avec l'identifiant du site. Commande : {}", p.command),
-        })
-        .size(12)
-        .color(pal().fg2),
+        text("Dans Proton Pass : Paramètres → Exporter (CSV ou JSON non chiffré), puis indique ici le chemin du fichier.").size(12).color(pal().fg2),
+        row![
+            text_input("/chemin/vers/export-proton-pass.csv", &app.vault_path).on_input(Message::VaultPath).on_submit(Message::ImportVault).size(13).width(Length::Fill),
+            accent_button(text("Importer").size(12.5)).on_press(Message::ImportVault),
+        ]
+        .spacing(10)
+        .align_y(Vertical::Center),
+        text(app.pass_message.clone().or_else(|| app.pass_error.clone()).unwrap_or_else(|| "Le coffre est un fichier lisible par toi seul (~/.local/share/brawzer/vault.json). Il n'est pas chiffré : supprime ton export après l'import.".into()))
+            .size(12)
+            .color(pal().fg2),
+        text("Ctrl+Maj+L remplit le formulaire de la page avec l'identifiant du site.").size(12).color(pal().fg2),
     ]
-    .spacing(22)
+    .spacing(18)
     .into()
 }
 
@@ -646,6 +635,10 @@ fn snowflakes(app: &App) -> Element<'_, Message> {
                     Edit::SnowflakeEnabled(!app.settings.snowflake.enabled)
                 ),
                 item("Activité", Some(activity), dot(if on { p.green } else { p.fg3 }, 9.0)),
+                item("Personnes aidées", Some("Connexions terminées depuis le lancement".into()), Element::from(text(app.snowflake_stats.connections.to_string()).size(14).font(SANS_SEMIBOLD))),
+                item("Données relayées", Some("Reçues ↓ / envoyées ↑ depuis le lancement".into()), Element::from(text(format!("↓ {}   ↑ {}", human_bytes(app.snowflake_stats.down_bytes), human_bytes(app.snowflake_stats.up_bytes))).size(13))),
+                item("Type de NAT", Some("« unrestricted » aide le plus de monde".into()), Element::from(text(app.snowflake_stats.nat.clone().unwrap_or_else(|| "pas encore mesuré".into())).size(13))),
+                item("En marche depuis", None, Element::from(text(app.snowflake_uptime.map_or("—".to_owned(), human_duration)).size(13))),
             ]
         ),
         text(match &app.snowflake_error {
@@ -664,12 +657,12 @@ fn tor(app: &App) -> Element<'_, Message> {
     let p = pal();
     let enabled = app.settings.tor.enabled;
     let (status, color) = match (crate::tor::get().is_some(), &app.tor_status) {
-        (false, _) if enabled => ("Activé : démarre au prochain lancement de Brawzer".to_owned(), p.fg3),
-        (false, _) => ("Désactivé : Brawzer se connecte directement".to_owned(), p.fg3),
+        (false, _) => ("Indisponible : le routeur local n'a pas pu démarrer".to_owned(), p.fg3),
         (true, Some(Status::Connected)) => ("Connecté au réseau Tor".to_owned(), p.green),
         (true, Some(Status::Connecting(pct))) => (format!("Connexion au réseau Tor… {pct} %"), p.accent),
+        (true, Some(Status::Starting)) => ("Démarrage…".to_owned(), p.accent),
         (true, Some(Status::Failed(e))) => (format!("Échec : {e}"), p.fg3),
-        (true, _) => ("Démarrage…".to_owned(), p.accent),
+        (true, _) => ("Désactivé : Brawzer se connecte directement".to_owned(), p.fg3),
     };
     let connected = matches!(app.tor_status, Some(Status::Connected));
     let mut col = column![
@@ -684,7 +677,7 @@ fn tor(app: &App) -> Element<'_, Message> {
                 toggle(
                     app,
                     "Passer tout le navigateur par Tor",
-                    Some("Prend effet au redémarrage. Le DNS passe aussi par Tor."),
+                    Some("S'applique tout de suite ; les pages ouvertes se rechargent. Le DNS passe aussi par Tor."),
                     "tor",
                     enabled,
                     Edit::TorEnabled(!enabled)
@@ -716,6 +709,10 @@ fn tor(app: &App) -> Element<'_, Message> {
             .height(130)
             .size(12.5),
     );
+    col = col.push(pill_button(text("Appliquer les ponts").size(12)).on_press(Message::ApplyBridges));
+    if let Some(e) = &app.tor_error {
+        col = col.push(text(format!("Erreur : {e}")).size(12).color(p.fg2));
+    }
     col.push(
         text("Prend en charge obfs4, meek, webtunnel et Snowflake (programmes livrés avec Brawzer). Obtiens des ponts sur bridges.torproject.org.")
             .size(12)
@@ -785,4 +782,23 @@ fn history(app: &App) -> Element<'_, Message> {
     ]
     .spacing(18)
     .into()
+}
+
+fn human_bytes(b: u64) -> String {
+    let (v, u) = match b {
+        0..=999 => return format!("{b} o"),
+        1_000..=999_999 => (b as f64 / 1e3, "Ko"),
+        1_000_000..=999_999_999 => (b as f64 / 1e6, "Mo"),
+        _ => (b as f64 / 1e9, "Go"),
+    };
+    format!("{v:.1} {u}").replace('.', ",")
+}
+
+fn human_duration(d: std::time::Duration) -> String {
+    let s = d.as_secs();
+    match s {
+        0..=59 => format!("{s} s"),
+        60..=3599 => format!("{} min", s / 60),
+        _ => format!("{} h {} min", s / 3600, s % 3600 / 60),
+    }
 }

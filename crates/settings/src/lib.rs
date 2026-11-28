@@ -26,6 +26,8 @@ pub enum Error {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Settings {
+    /// Version du fichier, pour migrer les anciens réglages.
+    pub schema: u32,
     pub general: General,
     pub appearance: Appearance,
     pub tabs: Tabs,
@@ -136,7 +138,7 @@ impl Default for Appearance {
             theme: Theme::System,
             layout: Layout::Sidebar,
             sidebar_width: 252,
-            ui_scale: 100,
+            ui_scale: 85,
             site_tint_line: true,
             custom_window_buttons: false,
             animations: Animations::Rich,
@@ -204,7 +206,7 @@ impl Default for Tabs {
                 Space { name: "Perso".into(), color: Rgb(0xff, 0x37, 0x5f), keep_session_cookies: true },
                 Space { name: "Dev".into(), color: Rgb(0x0a, 0x84, 0xff), keep_session_cookies: false },
             ],
-            pins: vec!["https://mail.proton.me/".into(), "https://calendar.proton.me/".into()],
+            pins: Vec::new(),
             link_preview: true,
             split_view: true,
             sleep_after_minutes: 30,
@@ -356,17 +358,11 @@ pub struct SnowflakeSettings {
 pub struct ProtonPass {
     pub autofill: bool,
     pub copy_totp_after_fill: bool,
-    /// Commande qui affiche les éléments du coffre en JSON.
-    pub command: String,
-    /// Commande qui crée un identifiant ; reçoit BRZ_HOST, BRZ_USER et BRZ_PASS dans son environnement.
-    pub save_command: String,
 }
 
 impl Default for ProtonPass {
     fn default() -> Self {
-        Self { autofill: true, copy_totp_after_fill: true, command: "pass-cli item list --output json".into(),
-            save_command: "pass-cli item create login --title \"$BRZ_HOST\" --username \"$BRZ_USER\" --password \"$BRZ_PASS\" --url \"https://$BRZ_HOST\"".into(),
-        }
+        Self { autofill: true, copy_totp_after_fill: true }
     }
 }
 
@@ -535,13 +531,25 @@ impl Settings {
     }
 
     /// Charge les réglages. Un fichier absent donne les réglages par défaut.
+    pub const SCHEMA: u32 = 2;
+
     pub fn load(path: &Path) -> Result<Self, Error> {
         let text = match fs::read_to_string(path) {
             Ok(t) => t,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self { schema: Self::SCHEMA, ..Self::default() }),
             Err(source) => return Err(Error::Io { path: path.into(), source }),
         };
         let mut settings: Settings = toml::from_str(&text).map_err(|source| Error::Parse { path: path.into(), source })?;
+        if settings.schema < 2 {
+            // Anciens réglages : interface moins grande, et plus d'onglets épinglés par défaut.
+            if settings.appearance.ui_scale == 100 {
+                settings.appearance.ui_scale = 85;
+            }
+            if settings.tabs.pins == ["https://mail.proton.me/", "https://calendar.proton.me/"] {
+                settings.tabs.pins.clear();
+            }
+        }
+        settings.schema = Self::SCHEMA;
         settings.appearance.clamp();
         Ok(settings)
     }
