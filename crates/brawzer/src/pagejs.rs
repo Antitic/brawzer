@@ -1,0 +1,34 @@
+//! Petits scripts injectés dans la page (le moteur n'en renvoie pas de résultat : tout l'état
+//! est gardé par la page elle-même, dans `localStorage`).
+
+/// Zappeur : survol en surbrillance, clic pour masquer l'élément, Échap pour quitter.
+/// Les sélecteurs masqués sont gardés par site et réappliqués à chaque chargement.
+pub const ZAPPER: &str = r#"(()=>{
+if(window.__brzZap){window.__brzZap();return}
+const K='__brz_zap',o=document.createElement('div');
+o.style.cssText='position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #0a84ff;background:rgba(10,132,255,.18);border-radius:4px;transition:all .05s';
+document.documentElement.appendChild(o);
+const sel=e=>{if(e.id)return'#'+CSS.escape(e.id);const p=[];while(e&&e.nodeType==1&&e!==document.body){let s=e.tagName.toLowerCase();const par=e.parentElement;if(par){const i=[...par.children].indexOf(e)+1;s+=':nth-child('+i+')'}p.unshift(s);e=par}return'body > '+p.join(' > ')};
+const mv=ev=>{const e=ev.target;if(e===o)return;const r=e.getBoundingClientRect();o.style.cssText+=`;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`};
+const stop=()=>{document.removeEventListener('mousemove',mv,true);document.removeEventListener('click',ck,true);document.removeEventListener('keydown',kd,true);o.remove();window.__brzZap=null};
+const ck=ev=>{ev.preventDefault();ev.stopPropagation();const e=ev.target;if(e===o)return;const s=sel(e);let l=[];try{l=JSON.parse(localStorage.getItem(K)||'[]')}catch(_){}l.push(s);try{localStorage.setItem(K,JSON.stringify(l))}catch(_){}e.style.setProperty('display','none','important');stop()};
+const kd=ev=>{if(ev.key==='Escape')stop()};
+document.addEventListener('mousemove',mv,true);document.addEventListener('click',ck,true);document.addEventListener('keydown',kd,true);
+window.__brzZap=stop;
+})();"#;
+
+/// Réapplique les éléments masqués avec le zappeur.
+pub const APPLY_ZAPS: &str = r#"(()=>{try{const l=JSON.parse(localStorage.getItem('__brz_zap')||'[]');if(!l.length)return;const s=document.createElement('style');s.textContent=l.map(x=>x+'{display:none!important}').join('\n');(document.head||document.documentElement).appendChild(s)}catch(_){}})();"#;
+
+/// Mode lecture : garde le texte principal, relancer pour revenir à la page.
+pub const READER: &str = r#"(()=>{
+if(window.__brzRead){document.documentElement.innerHTML=window.__brzRead;window.__brzRead=null;return}
+const c=document.querySelector('article')||document.querySelector('main')||[...document.querySelectorAll('div,section')].sort((a,b)=>b.innerText.length-a.innerText.length)[0]||document.body;
+window.__brzRead=document.documentElement.innerHTML;
+const t=document.title,h=c.querySelector('h1')?'':'<h1>'+t.replace(/</g,'&lt;')+'</h1>';
+const k=c.cloneNode(true);k.querySelectorAll('script,style,nav,aside,footer,form,iframe,button,[role=banner],[role=navigation]').forEach(e=>e.remove());
+document.documentElement.innerHTML='<head><meta charset=utf-8><title>'+t.replace(/</g,'&lt;')+'</title><style>:root{color-scheme:light dark}body{max-width:42em;margin:3em auto;padding:0 1.2em;font:19px/1.7 Georgia,serif}img,video{max-width:100%;height:auto}a{color:#0a84ff}h1,h2,h3{font-family:system-ui,sans-serif;line-height:1.25}</style></head><body>'+h+k.innerHTML+'</body>';
+})();"#;
+
+/// Image dans l'image pour la vidéo la plus grande de la page.
+pub const PIP: &str = r#"(()=>{const v=[...document.querySelectorAll('video')].sort((a,b)=>b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight)[0];if(!v)return;try{if(document.pictureInPictureElement)document.exitPictureInPicture();else v.requestPictureInPicture()}catch(_){}})();"#;

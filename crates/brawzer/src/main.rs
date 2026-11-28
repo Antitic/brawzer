@@ -4,6 +4,7 @@ mod app;
 mod blocker;
 mod chord;
 mod omnibox;
+mod pagejs;
 mod session;
 mod ui;
 mod view;

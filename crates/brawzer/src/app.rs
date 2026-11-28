@@ -187,6 +187,8 @@ pub struct App {
     pub section: Section,
     pub settings_query: String,
     pub zapper_input: String,
+    /// Action dont on enregistre le nouveau raccourci.
+    pub recording: Option<Action>,
     pub restart_needed: bool,
     pub update_state: UpdateState,
     pub lists_state: ListsState,
@@ -253,6 +255,8 @@ pub enum Message {
     SettingsSearch(String),
     ZapperInput(String),
     ZapperAdd,
+    RecordShortcut(Action),
+    ResetShortcut(Action),
     RemoveRule(usize),
     UpdateLists,
     ListsUpdated(usize, Vec<String>),
@@ -395,6 +399,7 @@ impl App {
             section: Section::Appearance,
             settings_query: String::new(),
             zapper_input: String::new(),
+            recording: None,
             restart_needed: false,
             update_state: UpdateState::Idle,
             lists_state: ListsState::Idle,
@@ -850,6 +855,7 @@ impl App {
                     tab.loading = false;
                     tab.url = url.clone();
                 }
+                self.engine.run_javascript(view, crate::pagejs::APPLY_ZAPS);
                 if brawzer_shield::youtube::script_for(&url).is_some() && self.shield_on_for(&url) {
                     self.engine.run_javascript(view, brawzer_shield::youtube::SCRIPT);
                 }
@@ -911,6 +917,20 @@ impl App {
     fn on_keyboard(&mut self, event: keyboard::Event) -> Task<Message> {
         match event {
             keyboard::Event::KeyPressed { key, modifiers, text, repeat, .. } => {
+                if let Some(a) = self.recording {
+                    if matches!(key.as_ref(), keyboard::Key::Named(Named::Escape)) {
+                        self.recording = None;
+                    } else if let Some(c) = chord::chord(&key, modifiers) {
+                        // Un raccourci déjà pris est libéré chez son ancien propriétaire.
+                        if let Some(other) = self.settings.shortcuts.action_for(&c).filter(|o| *o != a) {
+                            self.settings.shortcuts.0.insert(other, String::new());
+                        }
+                        self.settings.shortcuts.0.insert(a, c);
+                        self.recording = None;
+                        self.save_settings();
+                    }
+                    return Task::none();
+                }
                 if let Some(c) = chord::chord(&key, modifiers)
                     && let Some(action) = self.settings.shortcuts.action_for(&c)
                 {
@@ -1034,11 +1054,19 @@ impl App {
                 self.after_tab_change();
             }
             Action::ElementZapper => {
-                self.overlay = Overlay::Shield;
+                if let Some(v) = self.current_view() {
+                    self.engine.run_javascript(v, crate::pagejs::ZAPPER);
+                } else {
+                    self.overlay = Overlay::Shield;
+                }
             }
             Action::OpenSettings => self.open_target(Target::Internal(SETTINGS_URL.into()), true),
-            // Pas encore dans cette version (voir ROADMAP.md).
-            Action::ReaderMode | Action::PictureInPicture => {}
+            Action::ReaderMode | Action::PictureInPicture => {
+                if let Some(v) = self.current_view() {
+                    let js = if action == Action::ReaderMode { crate::pagejs::READER } else { crate::pagejs::PIP };
+                    self.engine.run_javascript(v, js);
+                }
+            }
         }
         Task::none()
     }
@@ -1259,6 +1287,12 @@ impl App {
                     self.section = s;
                 }
                 self.settings_query = q;
+            }
+            Message::RecordShortcut(a) => self.recording = if self.recording == Some(a) { None } else { Some(a) },
+            Message::ResetShortcut(a) => {
+                self.recording = None;
+                self.settings.shortcuts.0.remove(&a);
+                self.save_settings();
             }
             Message::ZapperInput(t) => self.zapper_input = t,
             Message::ZapperAdd => {

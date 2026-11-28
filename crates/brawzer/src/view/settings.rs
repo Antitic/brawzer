@@ -507,17 +507,24 @@ fn shortcuts(app: &App) -> Element<'_, Message> {
     let rows = Action::ALL
         .iter()
         .map(|a| {
-            let mut caps = row![].spacing(4);
-            for k in chord::display(app.settings.shortcuts.get(*a)) {
-                caps = caps.push(keycap(k));
+            let mut caps = row![].spacing(4).align_y(iced::Alignment::Center);
+            if app.recording == Some(*a) {
+                caps = caps.push(text("Appuie sur les touches…").size(13));
+            } else {
+                for k in chord::display(app.settings.shortcuts.get(*a)) {
+                    caps = caps.push(keycap(k));
+                }
             }
+            caps = caps
+                .push(pill_button(text(if app.recording == Some(*a) { "Annuler" } else { "Modifier" }).size(12)).on_press(Message::RecordShortcut(*a)))
+                .push(pill_button(text("Défaut").size(12)).on_press(Message::ResetShortcut(*a)));
             item(a.label(), None, caps.into())
         })
         .collect();
     column![
-        header("Raccourcis", "Modifiables dans settings.toml, section [shortcuts]."),
+        header("Raccourcis", "Clique sur « Modifier » puis appuie sur la nouvelle combinaison."),
         group(None, rows),
-        planned(&["Modification des raccourcis depuis cette page", "Mode Vim"]),
+        planned(&["Mode Vim"]),
     ]
     .spacing(22)
     .into()
