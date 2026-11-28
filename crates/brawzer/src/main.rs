@@ -5,6 +5,7 @@ mod blocker;
 mod chord;
 mod downloads;
 mod omnibox;
+mod pass;
 mod pagejs;
 mod session;
 mod ui;

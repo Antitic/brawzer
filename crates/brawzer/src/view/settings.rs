@@ -510,7 +510,12 @@ fn proton_pass(app: &App) -> Element<'_, Message> {
                 toggle(app, "Copier le code 2FA après remplissage", None, "totp", p.copy_totp_after_fill, Edit::PassTotp(!p.copy_totp_after_fill)),
             ]
         ),
-        planned(&["Préremplissage dans les pages (demande un accès aux formulaires que le pont avec Ladybird n'a pas encore)"]),
+        text(match &app.pass_error {
+            Some(e) => format!("Dernière erreur : {e}"),
+            None => format!("Ctrl+Maj+L remplit le formulaire de la page avec l'identifiant du site. Commande : {}", p.command),
+        })
+        .size(12)
+        .color(pal().fg2),
     ]
     .spacing(22)
     .into()

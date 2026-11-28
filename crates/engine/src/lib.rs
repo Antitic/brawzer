@@ -48,6 +48,11 @@ pub enum Event {
         view: ViewId,
         url: String,
     },
+    /// Icône du site (`None` : plus d'icône).
+    Favicon {
+        view: ViewId,
+        frame: Option<Frame>,
+    },
     LoadStart {
         view: ViewId,
     },

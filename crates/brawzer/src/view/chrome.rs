@@ -21,6 +21,11 @@ fn icon_button<'a>(i: Icon, message: Message) -> Element<'a, Message> {
 
 /// Lettre ou icône de remplacement du favicon : un carré arrondi à la couleur du site.
 pub fn favicon<'a>(tab: &Tab, size: f32) -> Element<'a, Message> {
+    if let Some(handle) = &tab.icon {
+        return container(iced::widget::image(handle.clone()).width(size).height(size).content_fit(iced::ContentFit::Contain).border_radius(size * 0.2))
+            .center(size)
+            .into();
+    }
     let host = tab.host();
     let (bg, glyph): (Color, Element<'a, Message>) = if tab.is_settings() {
         (Color::from_rgb8(0x8e, 0x8e, 0x93), icon(Icon::Gear, size * 0.62, Color::WHITE).into())

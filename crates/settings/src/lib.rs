@@ -331,11 +331,13 @@ pub enum DnsProvider {
 pub struct ProtonPass {
     pub autofill: bool,
     pub copy_totp_after_fill: bool,
+    /// Commande qui affiche les éléments du coffre en JSON.
+    pub command: String,
 }
 
 impl Default for ProtonPass {
     fn default() -> Self {
-        Self { autofill: true, copy_totp_after_fill: true }
+        Self { autofill: true, copy_totp_after_fill: true, command: "pass-cli item list --output json".into() }
     }
 }
 
@@ -362,11 +364,12 @@ pub enum Action {
     PictureInPicture,
     SplitView,
     Downloads,
+    FillPassword,
     OpenSettings,
 }
 
 impl Action {
-    pub const ALL: [Action; 19] = [
+    pub const ALL: [Action; 20] = [
         Action::NewTab,
         Action::CloseTab,
         Action::ReopenClosedTab,
@@ -385,6 +388,7 @@ impl Action {
         Action::PictureInPicture,
         Action::SplitView,
         Action::Downloads,
+        Action::FillPassword,
         Action::OpenSettings,
     ];
 
@@ -408,6 +412,7 @@ impl Action {
             Action::PictureInPicture => "Picture-in-Picture",
             Action::SplitView => "Vue scindée",
             Action::Downloads => "Téléchargements",
+            Action::FillPassword => "Remplir avec Proton Pass",
             Action::OpenSettings => "Réglages",
         }
     }
@@ -432,6 +437,7 @@ impl Action {
             Action::PictureInPicture => "Ctrl+Shift+P",
             Action::SplitView => "Ctrl+Shift+E",
             Action::Downloads => "Ctrl+Shift+J",
+            Action::FillPassword => "Ctrl+Shift+L",
             Action::OpenSettings => "Ctrl+Comma",
         }
     }

@@ -31,6 +31,8 @@ typedef struct BrzCallbacks {
     /* 0 : flèche, 1 : main, 2 : texte, 3 : autre. */
     void (*cursor)(void* user, BrzView view, int32_t cursor);
     void (*crashed)(void* user, BrzView view);
+    /* Icône du site, pixels BGRA ; bgra == NULL si la page n'en a plus. */
+    void (*favicon)(void* user, BrzView view, uint8_t const* bgra, int32_t width, int32_t height, int32_t stride);
 } BrzCallbacks;
 
 /* argv[0] est ignoré ; les options suivantes sont celles de la ligne de commande de Ladybird. */

@@ -33,6 +33,8 @@ pub struct Split {
 }
 
 pub struct Tab {
+    /// Icône du site, envoyée par le moteur.
+    pub icon: Option<image::Handle>,
     pub split: Option<Split>,
     /// `None` pour les pages internes (about:settings), dessinées par Brawzer.
     pub view: Option<ViewId>,
@@ -213,6 +215,8 @@ pub struct App {
     pub system_dark: bool,
     pub page_size: Size,
     pub downloads: crate::downloads::Downloads,
+    /// Dernière erreur de Proton Pass, affichée dans les réglages.
+    pub pass_error: Option<String>,
     pub cursor: Point,
     /// Panneau qui reçoit la souris et le clavier : 0 la page, 1 le second panneau.
     pub pane: u8,
@@ -259,6 +263,7 @@ pub enum Message {
     SplitMoved(Point),
     CloseSplit,
     CancelDownload(usize),
+    PassResult(ViewId, Result<crate::pass::Credentials, String>),
     OpenFolder,
     WindowDrag,
     WindowMinimize,
@@ -400,6 +405,7 @@ fn ui_events(event: iced::Event, status: iced::event::Status, _: window::Id) -> 
 
 fn new_tab_model(view: Option<ViewId>, url: &str, now: Instant) -> Tab {
     Tab {
+        icon: None,
         split: None,
         view,
         url: url.to_owned(),
@@ -444,6 +450,7 @@ impl App {
             system_dark: false,
             page_size: Size::new(1024.0, 700.0),
             pane: 0,
+            pass_error: None,
             downloads: Default::default(),
             shift: false,
             split_size: Size::new(512.0, 700.0),
@@ -1016,6 +1023,14 @@ impl App {
                     tab.frame = Some(image::Handle::from_rgba(frame.width, frame.height, pixels));
                 }
             }
+            Event::Favicon { view, frame } => {
+                if let Some(tab) = self.tab_mut(view) {
+                    tab.icon = frame.map(|f| {
+                        let pixels = Arc::try_unwrap(f.rgba).unwrap_or_else(|a| (*a).clone());
+                        image::Handle::from_rgba(f.width, f.height, pixels)
+                    });
+                }
+            }
             Event::Title { view, title } => {
                 if let Some(tab) = self.tab_mut(view) {
                     tab.title = title;
@@ -1256,6 +1271,17 @@ impl App {
             }
             Action::OpenSettings => self.open_target(Target::Internal(SETTINGS_URL.into()), true),
             Action::Downloads => self.overlay = if self.overlay == Overlay::Downloads { Overlay::None } else { Overlay::Downloads },
+            Action::FillPassword => {
+                if let Some(view) = self.current_view() {
+                    let host = self.current().map(|t| t.host()).unwrap_or_default();
+                    let command = self.settings.proton_pass.command.clone();
+                    self.pass_error = None;
+                    return Task::perform(
+                        async move { tokio::task::spawn_blocking(move || crate::pass::lookup(&command, &host)).await.unwrap_or_else(|e| Err(e.to_string())) },
+                        move |r| Message::PassResult(view, r),
+                    );
+                }
+            }
             Action::SplitView => {
                 if self.current().is_some_and(|t| t.split.is_some()) {
                     self.close_split();
@@ -1459,6 +1485,10 @@ impl App {
             }
             Message::CloseSplit => self.close_split(),
             Message::CancelDownload(i) => self.downloads.cancel(i),
+            Message::PassResult(view, result) => match result {
+                Ok(c) => self.engine.run_javascript(view, &crate::pass::fill_script(&c)),
+                Err(e) => self.pass_error = Some(e),
+            },
             Message::OpenFolder => {
                 let _ = std::process::Command::new("xdg-open").arg(self.download_dir()).spawn();
             }

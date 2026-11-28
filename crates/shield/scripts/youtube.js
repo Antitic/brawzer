@@ -62,6 +62,7 @@
     const video = player.querySelector('video');
     if (video && Number.isFinite(video.duration)) {
       video.muted = true;
+      video.playbackRate = 16;
       video.currentTime = video.duration;
     }
     const button = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');

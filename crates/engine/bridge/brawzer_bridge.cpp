@@ -98,6 +98,15 @@ private:
     {
         on_ready_to_paint = [this] { send_frame(); };
 
+        on_favicon_change = [this](Optional<Gfx::Bitmap const&> bitmap) {
+            if (!s_callbacks.favicon)
+                return;
+            if (!bitmap.has_value() || bitmap->width() <= 0 || bitmap->height() <= 0) {
+                s_callbacks.favicon(s_callbacks.user, m_id, nullptr, 0, 0, 0);
+                return;
+            }
+            s_callbacks.favicon(s_callbacks.user, m_id, bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), static_cast<int32_t>(bitmap->pitch()));
+        };
         on_title_change = [this](Utf16String const& title) {
             if (s_callbacks.title)
                 s_callbacks.title(s_callbacks.user, m_id, title.to_byte_string().characters());

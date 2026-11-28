@@ -18,6 +18,7 @@ struct Callbacks {
     blocked: extern "C" fn(*mut c_void, u64, *const c_char, *const c_char),
     cursor: extern "C" fn(*mut c_void, u64, i32),
     crashed: extern "C" fn(*mut c_void, u64),
+    favicon: extern "C" fn(*mut c_void, u64, *const u8, i32, i32, i32),
 }
 
 unsafe extern "C" {
@@ -70,6 +71,25 @@ extern "C" fn on_frame(user: *mut c_void, view: u64, bgra: *const u8, width: i32
         }
     }
     sink(user)(Event::Frame { view, frame: Frame { width: w as u32, height: h as u32, rgba: Arc::new(rgba) } });
+}
+
+extern "C" fn on_favicon(user: *mut c_void, view: u64, bgra: *const u8, width: i32, height: i32, stride: i32) {
+    if bgra.is_null() || width <= 0 || height <= 0 || stride < width * 4 {
+        sink(user)(Event::Favicon { view, frame: None });
+        return;
+    }
+    let (w, h, stride) = (width as usize, height as usize, stride as usize);
+    // SAFETY: même garantie que pour `on_frame`.
+    let src = unsafe { std::slice::from_raw_parts(bgra, stride * h) };
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for row in src.chunks_exact(stride) {
+        for [b, g, r, a] in row[..w * 4].as_chunks::<4>().0 {
+            // Les icônes sont en alpha prémultiplié dans Ladybird : on les rend directes.
+            let un = |c: u8| if *a == 0 { 0 } else { ((c as u32 * 255) / *a as u32).min(255) as u8 };
+            rgba.extend_from_slice(&[un(*r), un(*g), un(*b), *a]);
+        }
+    }
+    sink(user)(Event::Favicon { view, frame: Some(Frame { width: w as u32, height: h as u32, rgba: Arc::new(rgba) }) });
 }
 
 extern "C" fn on_title(user: *mut c_void, view: u64, title: *const c_char) {
@@ -133,6 +153,7 @@ pub fn start(config: Config, events: EventSink) -> Arc<dyn Engine> {
                 blocked: on_blocked,
                 cursor: on_cursor,
                 crashed: on_crashed,
+                favicon: on_favicon,
             };
             // SAFETY: `argv` et `callbacks` vivent pendant tout l'appel, qui bloque jusqu'à l'arrêt du moteur.
             let code = unsafe { brz_run(argv.len() as i32, argv.as_ptr(), &callbacks) };
