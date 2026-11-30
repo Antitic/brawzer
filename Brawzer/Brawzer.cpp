@@ -16,7 +16,8 @@ public:
         setPlaceholderText("Rechercher ou saisir une adresse");
         setStyleSheet("QLineEdit{background:#1b1b24;color:#eee;border:1px solid #7c5cff;border-radius:14px;padding:10px 16px;font-size:16px;}");
         connect(this, &QLineEdit::returnPressed, this, [this] {
-            if (auto url = WebView::sanitize_url(text().toUtf8().constData()); url.has_value())
+            auto bytes = text().toUtf8();
+            if (auto url = WebView::sanitize_url(StringView { bytes.constData(), static_cast<size_t>(bytes.size()) }); url.has_value())
                 m_window.new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, Ladybird::BrowserWindow::TabLocation::end());
             deleteLater();
         });

@@ -6,6 +6,6 @@ Ladybird + overlay C++ (Qt). Ladybird reste intact en sous-module ; nos ajouts s
 - `scripts/build.sh` : apply + build (ccache)
 - `scripts/bump.sh` : mise à jour de Ladybird, rollback si échec
 
-Fait : barre latérale fine (44 px) ; en mode fin, Ctrl+T ouvre une recherche Zen sans créer d'onglet.
+Fait : barre fine (44 px), Ctrl+T = recherche Zen en mode fin, menu « Mettre à jour Brawzer… » (releases GitHub).
 À faire : reskin (thème), shield, vie privée, Tor (Arti). Ancien code Rust : branche `rust-legacy`.
 Non compilé pour l'instant (Qt 6.10 indisponible dans l'env de dev).

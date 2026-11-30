@@ -10,6 +10,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    permissions:
+      contents: write
     env:
       VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite"
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -17,17 +19,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
-      - name: Ladybird le plus récent (schedule uniquement)
-        if: github.event_name == 'schedule'
-        run: git -C ladybird fetch --depth 1 origin master && git -C ladybird checkout FETCH_HEAD
+      - name: Dernière version officielle de Ladybird (schedule ou lancement manuel)
+        if: github.event_name != 'push'
+        run: |
+          T=$(git -C ladybird ls-remote --tags --refs --sort=-v:refname origin '[0-9]*.[0-9]*.[0-9]*' | head -1 | sed 's|.*refs/tags/||')
+          if [ -n "$T" ]; then git -C ladybird fetch --depth 1 origin tag "$T" && git -C ladybird checkout "$T"; fi
       - uses: jurplel/install-qt-action@v4
-        with: { version: "6.10.0", cache: true }
+        with: { version: "6.10.0", modules: "qtpositioning", cache: true }
       - name: Dépendances système
         run: |
           sudo apt-get update
           sudo apt-get install -y ccache gcc-14 g++-14 nasm lld ninja-build autoconf-archive bison flex gperf \
             libdrm-dev libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev \
-            libwayland-dev libxkbcommon-dev libegl-dev libgl-dev libpulse-dev libasound2-dev libfontconfig-dev
+            libwayland-dev libxcb-icccm4-dev libxcb1-dev libxkbcommon-x11-dev libxkbcommon-dev libegl-dev libgl-dev libpulse-dev libasound2-dev libfontconfig-dev
       - uses: actions/cache/restore@v4
         with:
           path: |
@@ -35,12 +39,18 @@ jobs:
             .ccache
           key: cache-${{ hashFiles('ladybird/vcpkg.json') }}-${{ github.run_id }}
           restore-keys: cache-
+      - name: Rust (version exacte demandée par Ladybird)
+        run: |
+          T=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' ladybird/rust-toolchain.toml)
+          rustup toolchain install "$T" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$T" >> "$GITHUB_ENV"
       - name: Build (patchs + Ladybird)
         run: |
           scripts/apply.sh
           cd ladybird
-          cmake --preset Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          python3 Meta/ladybird.py vcpkg --preset Release || true # cloné dans ../Build ; cmake finit le bootstrap
+          mkdir -p Build && { [ -d Build/vcpkg-release ] || mv ../Build/vcpkg-release Build/; }
+          cmake --preset Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14
           cmake --build Build/release
       # Sauvegarde du cache même en cas d'échec/timeout : le run suivant reprend où celui-ci s'est arrêté.
       - uses: actions/cache/save@v4
@@ -52,7 +62,16 @@ jobs:
           key: cache-${{ hashFiles('ladybird/vcpkg.json') }}-${{ github.run_id }}
       - name: Paquet
         run: |
+          V=$(git -C ladybird describe --tags --always)
+          echo "brawzer-$V-r${{ github.run_number }}" > version.txt
           cmake --install ladybird/Build/release --prefix dist --strip
+          mkdir -p dist/share/brawzer && cp version.txt dist/share/brawzer/VERSION
           tar czf brawzer-linux-x86_64.tar.gz -C dist .
       - uses: actions/upload-artifact@v4
         with: { name: brawzer-linux-x86_64, path: brawzer-linux-x86_64.tar.gz }
+      - name: Release GitHub (téléchargeable depuis le navigateur)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(git -C ladybird describe --tags --always)
+          gh release create "$(cat version.txt)" brawzer-linux-x86_64.tar.gz \
+            --title "Brawzer ($V)" --notes "Ladybird $V + overlay Brawzer. Linux x86_64." --latest
