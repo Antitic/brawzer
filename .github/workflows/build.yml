@@ -31,7 +31,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ccache gcc-14 g++-14 nasm lld ninja-build autoconf-archive bison flex gperf \
             libdrm-dev libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev \
-            libwayland-dev libxkbcommon-dev libegl-dev libgl-dev libpulse-dev libasound2-dev libfontconfig-dev
+            libwayland-dev libxcb-icccm4-dev libxcb1-dev libxkbcommon-x11-dev libxkbcommon-dev libegl-dev libgl-dev libpulse-dev libasound2-dev libfontconfig-dev
       - uses: actions/cache/restore@v4
         with:
           path: |
