@@ -10,6 +10,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    permissions:
+      contents: write
     env:
       VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite"
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -17,9 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
-      - name: Ladybird le plus récent (schedule uniquement)
-        if: github.event_name == 'schedule'
-        run: git -C ladybird fetch --depth 1 origin master && git -C ladybird checkout FETCH_HEAD
+      - name: Dernière version officielle de Ladybird (schedule ou lancement manuel)
+        if: github.event_name != 'push'
+        run: |
+          T=$(git -C ladybird ls-remote --tags --refs --sort=-v:refname origin '[0-9]*.[0-9]*.[0-9]*' | head -1 | sed 's|.*refs/tags/||')
+          if [ -n "$T" ]; then git -C ladybird fetch --depth 1 origin tag "$T" && git -C ladybird checkout "$T"; fi
       - uses: jurplel/install-qt-action@v4
         with: { version: "6.10.0", modules: "qtpositioning", cache: true }
       - name: Dépendances système
@@ -56,3 +60,9 @@ jobs:
           tar czf brawzer-linux-x86_64.tar.gz -C dist .
       - uses: actions/upload-artifact@v4
         with: { name: brawzer-linux-x86_64, path: brawzer-linux-x86_64.tar.gz }
+      - name: Release GitHub (téléchargeable depuis le navigateur)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(git -C ladybird describe --tags --always)
+          gh release create "brawzer-$V-r${{ github.run_number }}" brawzer-linux-x86_64.tar.gz \
+            --title "Brawzer ($V)" --notes "Ladybird $V + overlay Brawzer. Linux x86_64." --latest
