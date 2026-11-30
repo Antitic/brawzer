@@ -43,6 +43,8 @@ jobs:
         run: |
           scripts/apply.sh
           cd ladybird
+          python3 Meta/ladybird.py vcpkg --preset Release
+          [ -e Build/vcpkg-release ] || ln -sfn ../Build Build
           cmake --preset Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build Build/release
