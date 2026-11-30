@@ -1,0 +1,58 @@
+diff --git a/UI/Qt/BrowserWindow.cpp b/UI/Qt/BrowserWindow.cpp
+index 6e0904ba..b35b75c2 100644
+--- a/UI/Qt/BrowserWindow.cpp
++++ b/UI/Qt/BrowserWindow.cpp
+@@ -20,6 +20,7 @@
+ #include <LibWebView/URL.h>
+ #include <UI/Qt/Application.h>
+ #include <UI/Qt/BrowserWindow.h>
++#include <UI/Qt/Brawzer/Brawzer.h>
+ #include <UI/Qt/ChromeLayout.h>
+ #include <UI/Qt/ChromeStyle.h>
+ #include <UI/Qt/DevToolsBanner.h>
+@@ -708,6 +709,8 @@ Tab& BrowserWindow::new_tab_from_url(URL::URL const& url, Web::HTML::ActivateTab
+ 
+ void BrowserWindow::open_new_tab()
+ {
++    if (Brawzer::open_zen_search(*this))
++        return;
+     // NB: With the focus already in the selected tab's address field, its focus ring moves to the new tab's field as it
+     //     is, rather than fading in again.
+     auto focus_ring_transition = focus_is_in_location_edit_of(*this) ? Tab::FocusRingTransition::Immediate : Tab::FocusRingTransition::FadeIn;
+diff --git a/UI/Qt/CMakeLists.txt b/UI/Qt/CMakeLists.txt
+index f26f17c7..09f66280 100644
+--- a/UI/Qt/CMakeLists.txt
++++ b/UI/Qt/CMakeLists.txt
+@@ -14,6 +14,7 @@ endif()
+ 
+ add_library(ladybird_impl STATIC
+     AllTabsPopover.cpp
++    Brawzer/Brawzer.cpp
+     Actions.cpp
+     Application.cpp
+     ApplicationActions.cpp
+diff --git a/UI/Qt/ChromeLayout.h b/UI/Qt/ChromeLayout.h
+index de222bc3..e3d8a804 100644
+--- a/UI/Qt/ChromeLayout.h
++++ b/UI/Qt/ChromeLayout.h
+@@ -46,7 +46,7 @@ static constexpr BrowserChromeLayoutPolicy browser_chrome_layout_policy()
+ {
+     return {
+         .expanded_sidebar_width = 236,
+-        .collapsed_sidebar_width = 52,
++        .collapsed_sidebar_width = 44,
+         .toolbar_height = 40,
+     };
+ }
+diff --git a/UI/Qt/TabBar.h b/UI/Qt/TabBar.h
+index f48fc8fd..a6f77a80 100644
+--- a/UI/Qt/TabBar.h
++++ b/UI/Qt/TabBar.h
+@@ -316,6 +316,7 @@ public:
+     LadybirdButton& ladybird_button() const { return *m_ladybird_button; }
+ 
+     TabBar* tab_bar() const { return m_tab_bar; }
++    bool vertical_tabs_collapsed() const { return !m_vertical_tabs_expanded; }
+ 
+     // Whether a tab dragged to a position, in the given widget, lands in the tab strip rather than leaving it.
+     bool tab_drop_area_contains(QWidget const&, QPoint position) const;

@@ -1,0 +1,58 @@
+name: build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/modest-ride-c7au2x]
+    paths: [Brawzer/**, patches/**, scripts/**, ladybird, .github/workflows/build.yml]
+  schedule:
+    - cron: "0 5 * * 1" # bump hebdo de Ladybird
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite"
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 5G
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - name: Ladybird le plus récent (schedule uniquement)
+        if: github.event_name == 'schedule'
+        run: git -C ladybird fetch --depth 1 origin master && git -C ladybird checkout FETCH_HEAD
+      - uses: jurplel/install-qt-action@v4
+        with: { version: "6.10.0", cache: true }
+      - name: Dépendances système
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache gcc-14 g++-14 nasm lld ninja-build autoconf-archive bison flex gperf \
+            libdrm-dev libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev \
+            libwayland-dev libxkbcommon-dev libegl-dev libgl-dev libpulse-dev libasound2-dev libfontconfig-dev
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            .vcpkg-cache
+            .ccache
+          key: cache-${{ hashFiles('ladybird/vcpkg.json') }}-${{ github.run_id }}
+          restore-keys: cache-
+      - name: Build (patchs + Ladybird)
+        run: |
+          scripts/apply.sh
+          cd ladybird
+          cmake --preset Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build Build/release
+      # Sauvegarde du cache même en cas d'échec/timeout : le run suivant reprend où celui-ci s'est arrêté.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            .vcpkg-cache
+            .ccache
+          key: cache-${{ hashFiles('ladybird/vcpkg.json') }}-${{ github.run_id }}
+      - name: Paquet
+        run: |
+          cmake --install ladybird/Build/release --prefix dist --strip
+          tar czf brawzer-linux-x86_64.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with: { name: brawzer-linux-x86_64, path: brawzer-linux-x86_64.tar.gz }
