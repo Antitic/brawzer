@@ -21,7 +21,7 @@ jobs:
         if: github.event_name == 'schedule'
         run: git -C ladybird fetch --depth 1 origin master && git -C ladybird checkout FETCH_HEAD
       - uses: jurplel/install-qt-action@v4
-        with: { version: "6.10.0", cache: true }
+        with: { version: "6.10.0", modules: "qtpositioning", cache: true }
       - name: Dépendances système
         run: |
           sudo apt-get update
