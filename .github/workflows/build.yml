@@ -49,7 +49,7 @@ jobs:
           scripts/apply.sh
           cd ladybird
           python3 Meta/ladybird.py vcpkg --preset Release || true # cloné dans ../Build ; cmake finit le bootstrap
-          [ -e Build/vcpkg-release ] || ln -sfn ../Build Build
+          mkdir -p Build && { [ -d Build/vcpkg-release ] || mv ../Build/vcpkg-release Build/; }
           cmake --preset Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14
           cmake --build Build/release
       # Sauvegarde du cache même en cas d'échec/timeout : le run suivant reprend où celui-ci s'est arrêté.
