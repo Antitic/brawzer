@@ -39,6 +39,11 @@ jobs:
             .ccache
           key: cache-${{ hashFiles('ladybird/vcpkg.json') }}-${{ github.run_id }}
           restore-keys: cache-
+      - name: Rust (version exacte demandée par Ladybird)
+        run: |
+          T=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' ladybird/rust-toolchain.toml)
+          rustup toolchain install "$T" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$T" >> "$GITHUB_ENV"
       - name: Build (patchs + Ladybird)
         run: |
           scripts/apply.sh
