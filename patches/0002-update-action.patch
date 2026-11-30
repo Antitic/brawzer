@@ -1,0 +1,24 @@
+diff --git a/UI/Qt/BrowserWindow.cpp b/UI/Qt/BrowserWindow.cpp
+index b35b75c2..433b58b5 100644
+--- a/UI/Qt/BrowserWindow.cpp
++++ b/UI/Qt/BrowserWindow.cpp
+@@ -556,6 +556,7 @@ void BrowserWindow::initialize_ladybird_menu()
+     m_ladybird_menu->setMinimumWidth(LADYBIRD_MENU_WIDTH);
+ 
+     m_ladybird_menu->addAction(application.new_tab_action());
++    Brawzer::add_update_action(*m_ladybird_menu, this);
+     m_ladybird_menu->addAction(application.new_window_action());
+     m_ladybird_menu->addAction(application.new_private_window_action());
+     m_ladybird_menu->addAction(application.reopen_recently_closed_tab_action());
+diff --git a/UI/Qt/CMakeLists.txt b/UI/Qt/CMakeLists.txt
+index 09f66280..d2d444fb 100644
+--- a/UI/Qt/CMakeLists.txt
++++ b/UI/Qt/CMakeLists.txt
+@@ -15,6 +15,7 @@ endif()
+ add_library(ladybird_impl STATIC
+     AllTabsPopover.cpp
+     Brawzer/Brawzer.cpp
++    Brawzer/Updater.cpp
+     Actions.cpp
+     Application.cpp
+     ApplicationActions.cpp

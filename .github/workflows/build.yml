@@ -56,7 +56,10 @@ jobs:
           key: cache-${{ hashFiles('ladybird/vcpkg.json') }}-${{ github.run_id }}
       - name: Paquet
         run: |
+          V=$(git -C ladybird describe --tags --always)
+          echo "brawzer-$V-r${{ github.run_number }}" > version.txt
           cmake --install ladybird/Build/release --prefix dist --strip
+          mkdir -p dist/share/brawzer && cp version.txt dist/share/brawzer/VERSION
           tar czf brawzer-linux-x86_64.tar.gz -C dist .
       - uses: actions/upload-artifact@v4
         with: { name: brawzer-linux-x86_64, path: brawzer-linux-x86_64.tar.gz }
@@ -64,5 +67,5 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           V=$(git -C ladybird describe --tags --always)
-          gh release create "brawzer-$V-r${{ github.run_number }}" brawzer-linux-x86_64.tar.gz \
+          gh release create "$(cat version.txt)" brawzer-linux-x86_64.tar.gz \
             --title "Brawzer ($V)" --notes "Ladybird $V + overlay Brawzer. Linux x86_64." --latest
