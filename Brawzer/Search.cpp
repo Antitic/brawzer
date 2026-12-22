@@ -8,6 +8,7 @@
 #include <UI/Qt/Theme.h>
 
 #include <QEvent>
+#include <QGraphicsEffect>
 #include <QPainter>
 #include <QPointer>
 #include <QVBoxLayout>
@@ -19,6 +20,7 @@ using namespace Ladybird;
 namespace {
 
 constexpr int WIDTH = 640;
+constexpr int HEIGHT = 480;
 constexpr int PADDING = 10;
 constexpr int CORNER_RADIUS = 22;
 
@@ -34,19 +36,32 @@ public:
         setAttribute(Qt::WA_TranslucentBackground);
         setWindowTitle(QStringLiteral("Nouvel onglet"));
 
-        auto* layout = new QVBoxLayout(this);
+        // La fenêtre garde sa hauteur et reste transparente sous le panneau : la liste se limite à la fenêtre qui la
+        // contient, et serait coupée si celle-ci épousait le panneau.
+        setFixedSize(WIDTH, HEIGHT);
+        auto* window_layout = new QVBoxLayout(this);
+        window_layout->setContentsMargins(0, 0, 0, 0);
+        m_panel = new QWidget(this);
+        m_panel->installEventFilter(this);
+        window_layout->addWidget(m_panel, 0, Qt::AlignTop);
+
+        auto* layout = new QVBoxLayout(m_panel);
         layout->setContentsMargins(PADDING, PADDING, PADDING, PADDING);
         layout->setSpacing(0);
-        layout->setSizeConstraint(QLayout::SetMinAndMaxSize);
 
-        m_edit = new LocationEdit(this, Ladybird::Application::settings(), make<SuggestionProvider>(window.is_private()));
+        m_edit = new LocationEdit(m_panel, Ladybird::Application::settings(), make<SuggestionProvider>(window.is_private()));
         m_edit->setFixedWidth(WIDTH - (2 * PADDING));
-        m_edit->setMinimumHeight(36);
+        // Le panneau montre déjà où l'on écrit : pas de second contour autour du champ.
+        if (auto* ring = m_edit->graphicsEffect())
+            connect(ring, &QGraphicsEffect::enabledChanged, ring, [ring](bool enabled) {
+                if (enabled)
+                    ring->setEnabled(false);
+            });
         layout->addWidget(m_edit);
 
-        auto* suggestions = new QWidget(this);
+        auto* suggestions = new QWidget(m_panel);
         auto* suggestions_layout = new QVBoxLayout(suggestions);
-        suggestions_layout->setContentsMargins(0, PADDING, 0, 0);
+        suggestions_layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(suggestions);
         m_edit->set_suggestions_host(suggestions);
 
@@ -55,8 +70,7 @@ public:
         };
         connect(m_edit, &LocationEdit::focus_return_requested, this, &QWidget::close);
 
-        auto width = min(WIDTH, window.width() - 40);
-        move(window.mapToGlobal(QPoint((window.width() - width) / 2, window.height() / 5)));
+        move(window.mapToGlobal(QPoint((window.width() - WIDTH) / 2, window.height() / 5)));
         show();
         activateWindow();
         m_edit->setFocus();
@@ -90,18 +104,29 @@ private:
         return QWidget::event(event);
     }
 
+    // Un clic sous le panneau, dans la partie transparente, ferme la barre.
+    virtual void mousePressEvent(QMouseEvent*) override { close(); }
+
+    virtual bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == m_panel && event->type() == QEvent::Resize)
+            update();
+        return QWidget::eventFilter(watched, event);
+    }
+
     virtual void paintEvent(QPaintEvent*) override
     {
         auto palette = Theme::chrome_palette(*this);
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(ChromeStyle::chrome_border(palette));
-        painter.setBrush(ChromeStyle::chrome_surface(palette));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), CORNER_RADIUS, CORNER_RADIUS);
+        painter.setBrush(Theme::chrome(palette).field_focused);
+        painter.drawRoundedRect(QRectF(m_panel->geometry()).adjusted(0.5, 0.5, -0.5, -0.5), CORNER_RADIUS, CORNER_RADIUS);
     }
 
     BrowserWindow& m_window;
     BrowserWindow::TabLocation m_location;
+    QWidget* m_panel { nullptr };
     LocationEdit* m_edit { nullptr };
     bool m_done { false };
 };

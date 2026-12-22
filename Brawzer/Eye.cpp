@@ -247,6 +247,7 @@ void ask_what_to_do_without_tor(QString const& reason)
 {
     auto& tor = Tor::the();
     QMessageBox box(QApplication::activeWindow());
+    box.setWindowTitle(QStringLiteral("brawzer"));
     if (!tor.protects()) {
         box.setText(reason);
         box.setInformativeText(QStringLiteral("La connexion est restée normale."));

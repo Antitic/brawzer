@@ -50,6 +50,13 @@ either(
       f"m_new_private_window_action->setShortcut({PRIVATE});", "replace")],
 )
 
+# Suggestions : la ligne choisie est grise, comme le reste de l'interface, au lieu du bleu vif.
+A = "UI/Qt/Autocomplete.cpp"
+hook(A, "selected ? Theme::selected_row() : panel.control", "selected ? panel.pressed : panel.control", "replace")
+hook(A, "auto text_color = selected ? QColor(Qt::white) : panel.text;", "auto text_color = panel.text;", "replace")
+hook(A, "auto detail_color = selected ? QColor(255, 255, 255, 224) : panel.muted;", "auto detail_color = panel.muted;", "replace")
+hook(A, "auto icon_color = selected ? QColor(Qt::white) : panel.muted;", "auto icon_color = panel.muted;", "replace")
+
 # --- Réglages par défaut (tout reste modifiable dans les réglages)
 S = "Libraries/LibWebView/Settings.h"
 hook(S, "bool vertical_tabs_enabled { false };", "bool vertical_tabs_enabled { true };", "replace")
