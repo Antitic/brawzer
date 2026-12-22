@@ -1,0 +1,89 @@
+name: mac
+# Compile brawzer pour Mac sur la dernière version stable de Ladybird, puis publie la mise à jour que l'appli propose.
+on:
+  workflow_dispatch:
+  push:
+    branches: [brawzer-v0.2]
+    paths: [Brawzer/**, scripts/**, .github/workflows/mac.yml]
+  schedule:
+    - cron: "0 4 * * *"
+concurrency: { group: mac, cancel-in-progress: false }
+permissions: { contents: write }
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 4G
+      VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite"
+      FEED: https://raw.githubusercontent.com/${{ github.repository }}/mises-a-jour
+    steps:
+      - uses: actions/checkout@v4
+      - name: Y a-t-il une nouvelle version de Ladybird ?
+        id: version
+        run: |
+          TAG=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/LadybirdBrowser/ladybird '[0-9]*.[0-9]*.[0-9]*' | head -1 | sed 's|.*refs/tags/||')
+          test -n "$TAG"
+          DONE=$(curl -fsS "$FEED/releases.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["releases"][0]["version"])' || true)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$TAG.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = schedule ] && [ "${DONE%.*}" = "$TAG" ]; then echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Sources
+        if: steps.version.outputs.go == 'true'
+        run: |
+          git clone --quiet --depth 1 --branch "${{ steps.version.outputs.tag }}" https://github.com/LadybirdBrowser/ladybird moteur
+          sh scripts/apply.sh moteur
+      - name: Outils
+        if: steps.version.outputs.go == 'true'
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_2[6-9]*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE" && xcodebuild -version
+          brew unlink openssl@3 || true
+          brew install autoconf autoconf-archive automake ccache libtool nasm ninja pkg-config
+          T=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' moteur/rust-toolchain.toml)
+          rustup toolchain install "$T" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$T" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        if: steps.version.outputs.go == 'true'
+        with:
+          path: |
+            .ccache
+            .vcpkg-cache
+          key: mac-${{ github.run_id }}
+          restore-keys: mac-
+      - name: Compilation
+        if: steps.version.outputs.go == 'true'
+        # Moins que la limite du job : si c'est trop long, le cache est quand même gardé et la fois suivante reprend là.
+        timeout-minutes: 320
+        working-directory: moteur
+        run: |
+          export CC="$(xcrun --find clang)" CXX="$(xcrun --find clang++)"
+          python3 Meta/ladybird.py vcpkg --preset Distribution
+          cmake --preset Distribution -B Build/mac \
+            -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DBUILD_TESTING=OFF \
+            -DLADYBIRD_ENABLE_LTO=OFF -DLADYBIRD_GENERATE_SYMBOL_FILES=OFF \
+            -DLADYBIRD_BROWSER_NAME=brawzer -DLADYBIRD_VERSION="${{ steps.version.outputs.version }}" \
+            -DLADYBIRD_SPARKLE_FEED_URL="$FEED/appcast.xml" \
+            -DLADYBIRD_SPARKLE_PUBLIC_KEY="SPORq9rDCaimAWLawyOnJZAVAffuO5Lqrfg0U4uKX+g="
+          cmake --build Build/mac
+          cmake --install Build/mac --prefix "$GITHUB_WORKSPACE/installe"
+      - uses: actions/cache/save@v4
+        if: always() && steps.version.outputs.go == 'true'
+        with:
+          path: |
+            .ccache
+            .vcpkg-cache
+          key: mac-${{ github.run_id }}
+      - name: Tor et signature
+        if: steps.version.outputs.go == 'true'
+        run: sh scripts/mac-app.sh installe/bundle/Ladybird.app paquets "${{ steps.version.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.go == 'true'
+        with: { name: brawzer-mac, path: paquets/*.dmg }
+      - name: Publication
+        if: steps.version.outputs.go == 'true'
+        env: { SPARKLE_KEY: "${{ secrets.SPARKLE_KEY }}" }
+        run: sh scripts/mac-publier.sh paquets "${{ steps.version.outputs.version }}"
