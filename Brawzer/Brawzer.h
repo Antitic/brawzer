@@ -1,14 +1,15 @@
 #pragma once
-namespace Ladybird { class BrowserWindow; }
-namespace Brawzer {
-// Retourne true si Ctrl+T a été géré (barre fine : recherche Zen, pas d'onglet).
-bool open_zen_search(Ladybird::BrowserWindow&);
-// Couleur d'accent Brawzer.
-constexpr unsigned accent_rgb = 0x7c5cff;
-}
-class QMenu;
+
+#include <UI/Qt/BrowserWindow.h>
+
 class QWidget;
+
 namespace Brawzer {
-// Ajoute « Mettre à jour Brawzer… » (releases GitHub) au menu.
-void add_update_action(QMenu&, QWidget* parent);
+
+// Ouvre la barre de recherche flottante au lieu d'un onglet vide. Faux pour une fenêtre qui n'a pas encore d'onglet.
+bool open_search(Ladybird::BrowserWindow&, Ladybird::BrowserWindow::TabLocation);
+
+// L'œil de la fenêtre, créé au premier appel : ouvert sans Tor, fermé avec.
+QWidget* eye_of(QWidget& toolbar);
+
 }

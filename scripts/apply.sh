@@ -1,7 +1,9 @@
 #!/bin/sh
-# Applique Brawzer sur Ladybird : copie l'overlay + applique les patchs.
+# Applique Brawzer sur Ladybird : remet le moteur à neuf, copie nos fichiers, pose les accroches.
 set -e
-R=$(cd "$(dirname "$0")/.." && pwd); L="$R/ladybird"
-git -C "$L" checkout -q -- . ; git -C "$L" clean -fdq UI/Qt/Brawzer
+R=$(cd "$(dirname "$0")/.." && pwd); L="${1:-$R/ladybird}"
+git -C "$L" checkout -q -- .
+rm -rf "$L/UI/Qt/Brawzer"
 cp -r "$R/Brawzer" "$L/UI/Qt/Brawzer"
-for p in "$R"/patches/*.patch; do git -C "$L" apply "$p" && echo "ok $p"; done
+cp "$R/Brawzer/pages/newtab.html" "$L/Base/res/ladybird/about-pages/newtab.html"
+python3 "$R/scripts/hooks.py" "$L"
