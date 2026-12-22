@@ -68,7 +68,7 @@ jobs:
             -DLADYBIRD_BROWSER_NAME=brawzer -DLADYBIRD_VERSION="${{ steps.version.outputs.version }}" \
             -DLADYBIRD_SPARKLE_FEED_URL="$FEED/appcast.xml" \
             -DLADYBIRD_SPARKLE_PUBLIC_KEY="SPORq9rDCaimAWLawyOnJZAVAffuO5Lqrfg0U4uKX+g="
-          cmake --build Build/mac
+          cmake --build Build/mac -- -k 0
           cmake --install Build/mac --prefix "$GITHUB_WORKSPACE/installe"
       - uses: actions/cache/save@v4
         if: always() && steps.version.outputs.go == 'true'

@@ -78,9 +78,9 @@ hook("Services/Hub/HubServer.ipc", "    toggle_devtools_enabled() =|\n", "    br
 either(
     [("Services/Hub/Rust/src/commands.rs", "        toggle_devtools_enabled => ToggleDevtoolsEnabled,\n",
       "        brawzer_set_tor_port => BrawzerSetTorPort,\n"),
-     ("Services/Hub/Operations.cpp", "void hub_toggle_devtools_enabled()\n", """void hub_brawzer_set_tor_port(Arguments::BrawzerSetTorPort& arguments)
+     ("Services/Hub/Operations.cpp", "void hub_toggle_devtools_enabled()\n", """void hub_brawzer_set_tor_port(u16 port)
 {
-    Application::the().brawzer_set_tor_port(arguments.port);
+    Application::the().brawzer_set_tor_port(port);
 }
 
 """, "before")],
