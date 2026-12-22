@@ -1,0 +1,15 @@
+{
+ "releases": [
+  {
+   "version": "2026.51.2.1",
+   "downloads": [
+    {
+     "name": "brawzer-2026.51.2.1-macOS-arm64.dmg",
+     "platform": "macOS",
+     "architecture": "arm64",
+     "minimum_macos_version": "14.4"
+    }
+   ]
+  }
+ ]
+}

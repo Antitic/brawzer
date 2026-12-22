@@ -1,0 +1,19 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>brawzer</title>
+        <item>
+            <title>2026.51.2.1</title>
+            <pubDate>Tue, 22 Dec 2026 14:31:47 +0000</pubDate>
+            <sparkle:version>2026.51.2.1</sparkle:version>
+            <sparkle:shortVersionString>2026.51.2.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/Antitic/brawzer/releases/download/2026.51.2.1/brawzer-2026.51.2.1-macOS-arm64.dmg" length="132809406" type="application/octet-stream" sparkle:edSignature="DmWoAUa1wtKX1D5kSUGPVcpxHm3ntUQfN1QYxnE1cPQiAAxvHt5ewu9G9A7d2qjUXN2x18UOSRIhca7Hj4sbCg=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: axUOHWiQidVREnrDOiwZfQbFUaCEArtqBVYUGA6BFowsGdPqhBXOKgPQv6R+1tqndNyHVCMrx4gABE2D7R3+Aw==
+length: 1163
+-->
