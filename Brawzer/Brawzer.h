@@ -12,4 +12,7 @@ bool open_search(Ladybird::BrowserWindow&, Ladybird::BrowserWindow::TabLocation)
 // L'œil de la fenêtre, créé au premier appel : ouvert sans Tor, fermé avec.
 QWidget* eye_of(QWidget& toolbar);
 
+// À appeler avant tout le reste. Si Tor était actif à la fermeture, le réseau démarre bloqué, jusqu'à ce que Tor réponde.
+void prepare_network();
+
 }

@@ -1,3 +1,4 @@
+#include <UI/Qt/Brawzer/Brawzer.h>
 #include <UI/Qt/Brawzer/Tor.h>
 #include <UI/Qt/HubConnection.h>
 
@@ -37,6 +38,15 @@ QString tor_directory()
 
 }
 
+void prepare_network()
+{
+    // Lu par le Hub, qui hérite de l'environnement (voir scripts/hooks.py).
+    if (preferences().value("tor/on", false).toBool())
+        qputenv("BRAWZER_WAITS_FOR_TOR", "1");
+    else
+        qunsetenv("BRAWZER_WAITS_FOR_TOR");
+}
+
 Tor& Tor::the()
 {
     static Tor* s_the = new Tor;
@@ -58,8 +68,18 @@ void Tor::set_bridge_mode(QString const& mode) { preferences().setValue("tor/bri
 QStringList Tor::custom_bridges() const { return preferences().value("tor/custom").toStringList(); }
 void Tor::set_custom_bridges(QStringList const& bridges) { preferences().setValue("tor/custom", bridges); }
 
+void Tor::resume()
+{
+    if (m_state != State::Off || !qEnvironmentVariableIsSet("BRAWZER_WAITS_FOR_TOR"))
+        return;
+    m_protects = true;
+    m_needs_reload = true;
+    connect_to_network();
+}
+
 void Tor::connect_to_network()
 {
+    preferences().setValue("tor/on", true);
     auto mode = bridge_mode();
     start(mode == "auto" ? QString() : mode);
     if (mode == "auto" && m_state == State::Connecting)
@@ -68,6 +88,8 @@ void Tor::connect_to_network()
 
 void Tor::disconnect_from_network()
 {
+    preferences().setValue("tor/on", false);
+    m_needs_reload = false;
     stop_process();
     if (std::exchange(m_protects, false))
         Ladybird::HubConnection::the().async_brawzer_set_tor_port(0);
@@ -188,6 +210,8 @@ void Tor::read_output()
 void Tor::fail(QString const& reason)
 {
     stop_process();
+    if (!m_protects)
+        preferences().setValue("tor/on", false);
     set_state(m_protects ? State::Cut : State::Off);
     if (on_cut)
         on_cut(reason);

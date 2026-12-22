@@ -116,6 +116,16 @@ hook("Libraries/LibWebView/Application.cpp", "ErrorOr<void> Application::toggle_
 
 """, "before")
 
+# Tor était actif à la fermeture : le réseau démarre bloqué (le port 9 local ne répond pas), jusqu'à ce que Tor soit prêt.
+hook("Libraries/LibWebView/Application.cpp", ".proxy_configuration = HTTP::ProxyConfiguration::from_environment(),", """.proxy_configuration = [] {
+            if (!Core::Environment::has("BRAWZER_WAITS_FOR_TOR"sv))
+                return HTTP::ProxyConfiguration::from_environment();
+            HTTP::Proxy blocked { .type = HTTP::Proxy::Type::SOCKS5Hostname, .host = "127.0.0.1", .port = 9, .userinfo = {} };
+            return HTTP::ProxyConfiguration { blocked, blocked, {} };
+        }(),""", "replace")
+hook("UI/Qt/main.cpp", "#include <UI/Qt/BrowserWindow.h>\n", "#include <UI/Qt/Brawzer/Brawzer.h>\n")
+hook("UI/Qt/main.cpp", "    OwnPtr<Ladybird::Application> app = TRY(", "    Brawzer::prepare_network();\n", "before")
+
 # --- Mises à jour : les nôtres, pas celles de Ladybird
 hook("Libraries/LibWebView/UpdateCheck.h", "https://download.ladybird.org/releases.json", f"{UPDATES}/releases.json", "replace")
 hook("Libraries/LibWebView/UpdateCheck.cpp", "https://github.com/LadybirdBrowser/ladybird/releases/tag/{}",

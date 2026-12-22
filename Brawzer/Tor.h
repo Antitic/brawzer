@@ -9,6 +9,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <utility>
 
 namespace Brawzer {
 
@@ -28,6 +29,11 @@ public:
     State state() const { return m_state; }
     int progress() const { return m_progress; }
     bool protects() const { return m_protects; }
+
+    // Si Tor était actif à la dernière fermeture, le relance. Le réseau est déjà bloqué par prepare_network().
+    void resume();
+    // Vrai une seule fois, quand Tor répond après resume() : les pages rouvertes entre-temps n'ont rien pu charger.
+    bool take_needs_reload() { return m_state == State::On && std::exchange(m_needs_reload, false); }
 
     void connect_to_network();
     void disconnect_from_network();
@@ -54,6 +60,7 @@ private:
     State m_state { State::Off };
     // Le réseau est dirigé vers Tor, qu'il réponde ou non.
     bool m_protects { false };
+    bool m_needs_reload { false };
     int m_progress { 0 };
     quint16 m_port { 0 };
     QProcess* m_process { nullptr };

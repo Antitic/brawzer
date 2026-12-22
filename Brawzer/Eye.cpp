@@ -1,6 +1,7 @@
 #include <UI/Qt/Brawzer/Brawzer.h>
 #include <UI/Qt/Brawzer/Tor.h>
 #include <UI/Qt/ChromeStyle.h>
+#include <UI/Qt/Tab.h>
 #include <UI/Qt/TabBar.h>
 #include <UI/Qt/Theme.h>
 
@@ -74,6 +75,12 @@ private:
         }
         setToolTip(tor.protects() ? QStringLiteral("Tout passe par Tor. Recharge un onglet pour que le site te voie arriver par Tor.") : QStringLiteral("Activer Tor"));
         setAccessibleName(text());
+        if (tor.take_needs_reload()) {
+            for (auto* widget : QApplication::topLevelWidgets()) {
+                if (auto* browser = qobject_cast<BrowserWindow*>(widget))
+                    browser->for_each_tab([](auto& tab) { tab.view().reload(); });
+            }
+        }
         updateGeometry();
         update();
     }
@@ -280,6 +287,7 @@ QWidget* eye_of(QWidget& toolbar)
         return eye;
     auto* eye = new Eye(toolbar);
     toolbar.setProperty(property, QVariant::fromValue<QWidget*>(eye));
+    QTimer::singleShot(0, eye, [] { Tor::the().resume(); });
     return eye;
 }
 
