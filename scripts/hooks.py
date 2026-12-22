@@ -21,6 +21,17 @@ def hook(path, anchor, new, mode="after"):
     file.write_text(text.replace(anchor, {"after": anchor + new, "before": new + anchor, "replace": new}[mode]))
 
 
+def either(*variants):
+    """Pose la première variante dont toutes les lignes visées existent : la version stable et celle de développement
+    de Ladybird n'écrivent pas toujours les choses pareil."""
+    for variant in variants:
+        if all((L / path).exists() and (L / path).read_text().count(anchor) == 1 for path, anchor, *_ in variant):
+            for arguments in variant:
+                hook(*arguments)
+            return
+    errors.append("aucune variante ne convient : " + " | ".join(variant[0][0] + " " + repr(variant[0][1]) for variant in variants))
+
+
 # --- Interface
 hook("UI/Qt/CMakeLists.txt", "    Autocomplete.cpp\n",
      "    Brawzer/Eye.cpp\n    Brawzer/Search.cpp\n    Brawzer/Tor.cpp\n")
@@ -31,10 +42,13 @@ hook("UI/Qt/WindowToolbar.cpp", "#include <UI/Qt/WindowToolbar.h>\n", "#include 
 for layout in ("toolbar_layout", "footer_layout"):
     hook("UI/Qt/WindowToolbar.cpp", f"    {layout}->addWidget(m_downloads_button, 0, Qt::AlignVCenter);\n",
          f"    {layout}->addWidget(Brawzer::eye_of(*this), 0, Qt::AlignVCenter);\n", "before")
-hook("UI/Qt/ApplicationActions.cpp",
-     "visit(m_new_private_window_action, { QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N) });",
-     "visit(m_new_private_window_action, { QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N) });",
-     "replace")
+PRIVATE = "QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P)"
+either(
+    [("UI/Qt/ApplicationActions.cpp", "visit(m_new_private_window_action, { QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N) });",
+      f"visit(m_new_private_window_action, {{ {PRIVATE} }});", "replace")],
+    [("UI/Qt/ApplicationActions.cpp", "m_new_private_window_action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));",
+      f"m_new_private_window_action->setShortcut({PRIVATE});", "replace")],
+)
 
 # --- Réglages par défaut (tout reste modifiable dans les réglages)
 S = "Libraries/LibWebView/Settings.h"
@@ -54,14 +68,24 @@ hook(S, '''.description = "Show the button for sending feedback at the end of th
 
 # --- Tor : l'interface donne au Hub le port SOCKS, le Hub relance tout ce qui touche au réseau
 hook("Services/Hub/HubServer.ipc", "    toggle_devtools_enabled() =|\n", "    brawzer_set_tor_port(u16 port) =|\n")
-hook("Services/Hub/Rust/src/commands.rs", "        toggle_devtools_enabled => ToggleDevtoolsEnabled,\n",
-     "        brawzer_set_tor_port => BrawzerSetTorPort,\n")
-hook("Services/Hub/Operations.cpp", "void hub_toggle_devtools_enabled()\n", """void hub_brawzer_set_tor_port(Arguments::BrawzerSetTorPort& arguments)
+either(
+    [("Services/Hub/Rust/src/commands.rs", "        toggle_devtools_enabled => ToggleDevtoolsEnabled,\n",
+      "        brawzer_set_tor_port => BrawzerSetTorPort,\n"),
+     ("Services/Hub/Operations.cpp", "void hub_toggle_devtools_enabled()\n", """void hub_brawzer_set_tor_port(Arguments::BrawzerSetTorPort& arguments)
 {
     Application::the().brawzer_set_tor_port(arguments.port);
 }
 
-""", "before")
+""", "before")],
+    [("Services/Hub/ConnectionFromUI.h", "    virtual void toggle_devtools_enabled() override;\n",
+      "    virtual void brawzer_set_tor_port(u16) override;\n"),
+     ("Services/Hub/ConnectionFromUI.cpp", "void ConnectionFromUI::toggle_devtools_enabled()\n", """void ConnectionFromUI::brawzer_set_tor_port(u16 port)
+{
+    Application::the().brawzer_set_tor_port(port);
+}
+
+""", "before")],
+)
 hook("Libraries/LibWebView/Application.h", "    ErrorOr<void> toggle_devtools_enabled();\n",
      "    // Brawzer : fait passer tout le réseau par le port SOCKS local de Tor. 0 : connexion directe.\n"
      "    void brawzer_set_tor_port(u16);\n")
